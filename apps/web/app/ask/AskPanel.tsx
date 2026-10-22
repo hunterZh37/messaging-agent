@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { Citation, ProposedAction } from "@messaging-agent/core";
@@ -712,6 +713,7 @@ export function AskPanel() {
   const {
     open, close, lookingAt, clearLookingAt, lookingAtDraft, clearLookingAtDraft, resumeLookingAt, onScreen,
     askContext, chatId, chatTitle, chatUsage, turns, loadingChat, addTurn, newConversation, openConversation, beginAsk, endAsk, forgetConversation,
+    openCompose, dock,
   } = useAsk();
   // What this conversation has cost so far, refreshed by every answer.
   const spent = conversationUsageLabel(chatUsage);
@@ -936,8 +938,10 @@ export function AskPanel() {
       return setError("error" in r && r.error ? r.error : "The draft could not be written.");
     }
     setDrafted((prev) => new Map(prev).set(turn.id, r.draftIds));
-    // Pushed, not replaced: whatever they were reading is one Back away.
-    router.push(`/drafts?draft=${r.draftIds[0]}`);
+    // Over the page, not another page (operator, 2026-10-21): the card and
+    // this conversation side by side, and the folder they were reading still
+    // underneath when the dialog closes.
+    openCompose(r.draftIds[0]!);
     router.refresh();
   }
 
@@ -1080,9 +1084,9 @@ export function AskPanel() {
     else asked.set(turn.id, latest);
   }
 
-  return (
+  const panel = (
     <aside
-      className="ask-panel"
+      className={`ask-panel${dock ? " docked" : ""}`}
       aria-label="Ask Celeste"
       onDragEnter={onDragEnter}
       onDragOver={(ev) => draggingFiles(ev.dataTransfer?.types) && ev.preventDefault()}
@@ -1262,4 +1266,10 @@ export function AskPanel() {
       )}
     </aside>
   );
+
+  // Docked, it is the right half of the dialog rather than the edge of the
+  // window. A portal and not a second panel: the conversation, what is in
+  // flight and what has been typed are all this component's, and a copy of
+  // it would answer into a screen nobody is reading.
+  return dock ? createPortal(panel, dock) : panel;
 }

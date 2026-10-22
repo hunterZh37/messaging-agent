@@ -776,6 +776,42 @@ main.inbox-page { max-width: none; margin: 0; padding: 0; }
   .dialog-panel.att-dialog { height: 92vh; border-radius: 14px 14px 0 0; }
 }
 .dialog-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The mail Celeste just wrote, over the page, with her beside it (operator,
+   2026-10-21: "Let it be a pop-up: two panels"). It takes the window the way
+   an open attachment does, because a draft squeezed into editor width is a
+   draft nobody can read, and the panel is portalled into the right half so
+   the conversation that asked for the mail is still in reach of it. */
+.dialog-panel.compose-dialog {
+  width: min(1240px, calc(100vw - 32px)); height: min(88vh, 980px);
+  max-height: none; overflow: hidden; display: flex; flex-direction: column; padding: 14px 14px 12px;
+}
+.compose-dialog-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 14px; }
+.compose-dialog-card { min-width: 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
+/* The dock itself draws nothing: the panel inside it is already a card. */
+.compose-dialog-ask { min-width: 0; min-height: 0; position: relative; display: flex; }
+/* Docked, the panel is a column in this grid rather than the edge of the
+   window, so everything that pinned it there comes off. */
+.ask-panel.docked {
+  position: relative; inset: auto; width: 100%; height: 100%; min-height: 0;
+  border-left: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; z-index: auto;
+}
+/* Nothing to drag: the column is the grid's, not the operator's. */
+.ask-panel.docked .ask-grip { display: none; }
+/* One screen is one way out. The panel's own × would leave the dialog up
+   with an empty half, so the dialog's × is the one that closes both. */
+.ask-panel.docked .ask-head-actions .ask-close:last-child { display: none; }
+@media (max-width: 1023px) {
+  /* No room for two columns: the card first at its own height, the
+     conversation under it, and the dialog scrolls as one. A grid row would
+     squeeze the card instead and cut Send off the bottom of it (caught at
+     390px, 2026-10-21). */
+  .compose-dialog-grid { display: flex; flex-direction: column; overflow-y: auto; }
+  .compose-dialog-card { overflow: visible; flex: none; }
+  .compose-dialog-ask { flex: none; min-height: 420px; }
+}
+@media (max-width: 719px) {
+  .dialog-panel.compose-dialog { height: 92vh; border-radius: 14px 14px 0 0; }
+}
 .dialog-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; padding-right: 36px; }
 /* The editor inside brought its own frame when it was part of the header. */
 .dialog-panel .cat-editor { padding: 0; border-bottom: 0; }

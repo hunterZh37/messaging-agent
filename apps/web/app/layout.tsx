@@ -88,19 +88,24 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body suppressHydrationWarning>
         <ThemeGuard />
         <SyncProvider lastSyncAt={lastSyncAt} accountCount={accountCount}>
-          <AskProvider initialOpen={askOpen} initialChat={initialChat} chatsStamp={chatsStamp}>
-            <TopBar accountCount={accountCount} needsSignin={needsSignin} />
-            {/* An inbox that has stopped letting Celeste in is the one
-                failure here that hides as silence, so it is said over the
-                page rather than beside it (operator, 2026-10-01). */}
-            <SignInDialog emails={needsSignin} />
-            {/* The send gate sits above the routes, so the six seconds and
-                the Undo go on counting while the operator reads something
-                else (spec 8, 2026-09-10). */}
-            <SendProvider>{children}</SendProvider>
-            {/* The way in, in the corner it opens from (2026-10-07). */}
-            <AskLauncher />
-          </AskProvider>
+          {/* The send gate sits above the routes, so the six seconds and the
+              Undo go on counting while the operator reads something else
+              (spec 8, 2026-09-10). It is outside Ask rather than inside it
+              now (2026-10-21): the draft Celeste writes opens on a card in
+              her own dialog, and a Send there has to reach the same gate as
+              a Send in the queue, or it would press and do nothing. */}
+          <SendProvider>
+            <AskProvider initialOpen={askOpen} initialChat={initialChat} chatsStamp={chatsStamp}>
+              <TopBar accountCount={accountCount} needsSignin={needsSignin} />
+              {/* An inbox that has stopped letting Celeste in is the one
+                  failure here that hides as silence, so it is said over the
+                  page rather than beside it (operator, 2026-10-01). */}
+              <SignInDialog emails={needsSignin} />
+              {children}
+              {/* The way in, in the corner it opens from (2026-10-07). */}
+              <AskLauncher />
+            </AskProvider>
+          </SendProvider>
         </SyncProvider>
       </body>
     </html>

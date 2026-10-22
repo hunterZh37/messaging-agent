@@ -22,6 +22,7 @@ import {
 } from "@/lib/chat";
 import { openChatAction, readChatAction, setAskOpenAction, startNewChatAction, type OpenChat } from "./actions";
 import { AskPanel } from "./AskPanel";
+import { ComposeDialog } from "./ComposeDialog";
 
 /** The thread the operator has open, which Celeste always sees (spec 10c). */
 export interface LookingAt {
@@ -136,6 +137,21 @@ interface AskState {
    */
   beginAsk: (key: string) => void;
   endAsk: (key: string) => void;
+  /**
+   * The draft Celeste has just written and put over the page, or null
+   * (2026-10-21). It is the card and this panel side by side, so the mail and
+   * the conversation that asked for it are one screen rather than two.
+   */
+  composing: string | null;
+  openCompose: (draftId: string) => void;
+  closeCompose: () => void;
+  /**
+   * Where the panel is to paint itself: the dialog's right half while one is
+   * up, and its own edge of the window otherwise. The panel moves by portal
+   * rather than by a second copy, so the conversation does not fork.
+   */
+  dock: HTMLElement | null;
+  setDock: (el: HTMLDivElement | null) => void;
   /** How wide the panel is, in pixels. The content beside it is inset by the same. */
   width: number;
   /** Live during a drag: moves the edge without writing it down. */
@@ -176,6 +192,11 @@ const AskContext = createContext<AskState>({
   beginAsk: () => {},
   endAsk: () => {},
   forgetConversation: () => {},
+  composing: null,
+  openCompose: () => {},
+  closeCompose: () => {},
+  dock: null,
+  setDock: () => {},
   width: ASK_WIDTH_DEFAULT,
   resizeTo: () => {},
   rememberWidth: () => {},
@@ -220,6 +241,20 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
   // can never take the chip off the card that has just arrived (spec 10c,
   // 2026-09-10).
   const [draftContext, dispatchDraft] = useReducer(draftReducer, { registered: null, clearedId: null });
+  // The draft she has just written, over the page with the panel beside it
+  // (2026-10-21), and the node the panel paints into while it is up.
+  const [composing, setComposing] = useState<string | null>(null);
+  const [dock, setDockEl] = useState<HTMLElement | null>(null);
+  const setDock = useCallback((el: HTMLDivElement | null) => setDockEl(el), []);
+  const openCompose = useCallback((draftId: string) => {
+    // The panel is half of what this dialog is for, so it opens with it.
+    setOpen(true);
+    setComposing(draftId);
+  }, []);
+  const closeCompose = useCallback(() => {
+    setComposing(null);
+    setDockEl(null);
+  }, []);
   const [width, setWidth] = useState(ASK_WIDTH_DEFAULT);
   // State is what renders; the ref is what the pointer handlers read. A
   // pointerup landing in the same frame as the move before it sees a stale
@@ -514,6 +549,7 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
       chatUsage: conversation?.usage ?? null,
       turns: conversation?.turns ?? [],
       loadingChat, addTurn, newConversation, openConversation, syncChat, beginAsk, endAsk, forgetConversation,
+      composing, openCompose, closeCompose, dock, setDock,
       width, resizeTo, rememberWidth, commitWidth,
     }),
     [
@@ -521,6 +557,7 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
       lookingAt, clearLookingAt, setLookingAt, forgetLookingAt,
       lookingAtDraft, setLookingAtDraft, clearLookingAtDraft, forgetLookingAtDraft, resumeLookingAt, onScreen,
       askContext, conversation, loadingChat, addTurn, newConversation, openConversation, syncChat, beginAsk, endAsk, forgetConversation,
+      composing, openCompose, closeCompose, dock, setDock,
       width, resizeTo, rememberWidth, commitWidth,
     ],
   );
@@ -531,6 +568,10 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
         {props.children}
         {open ? <div className="ask-scrim" onClick={close} /> : null}
         <AskPanel />
+        {/* The card over the page, with the panel portalled into its right
+            half. Rendered last, after the panel, so the panel has somewhere
+            to go on the same paint the dialog arrives. */}
+        {composing ? <ComposeDialog draftId={composing} onClose={closeCompose} dock={setDock} /> : null}
       </div>
     </AskContext.Provider>
   );
