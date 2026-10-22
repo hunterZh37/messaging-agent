@@ -546,6 +546,33 @@ describe("askCeleste", () => {
     expect(client.requests).toHaveLength(1);
   });
 
+  /**
+   * "Draft is ready on your screen" over a `compose`, with no thread open and
+   * nothing written anywhere (operator, 2026-10-21: "celeste tells me that
+   * the draft is ready on the screen but it is not"). Only `autoRunsDraft`
+   * writes anything without a click, and only for a reply to the thread in
+   * front of them: a compose is always a button, and a draft_reply asked from
+   * the queue is one too. The prompt claimed the draft existed either way.
+   */
+  it("tells Celeste a compose is only a button, and a reply only writes itself over the open thread", async () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", subject: "March invoice", bodyText: "due on the 30th" }]);
+    const chat = getOrCreateChat(db);
+    const client = new FakeChatClient([textResponse("Press the button and I will write it.")]);
+    client.inspect = (request) => {
+      const rules = request.system[0]!.text;
+      expect(rules).toContain('A "compose" is only ever a button');
+      expect(rules).toContain("never that the draft is ready, on their screen, or in their queue");
+      // And the reply rule no longer promises a card unconditionally.
+      expect(rules).toContain("When no thread is shown below, nothing is written yet");
+      expect(rules).not.toContain("Say in one line that the draft is on their screen");
+      expect(rules).not.toContain('then says "the draft is on your screen now" contradicts itself');
+    };
+
+    await askCeleste(db, { client, clock: clockFrom(1000) }, { chatId: chat.id, question: "send an email to her", contextThreadId: null });
+    expect(client.requests).toHaveLength(1);
+  });
+
   it("cites the messages it named, whether by marker or by id from a tool", async () => {
     const db = testDb();
     seedMail(db, [
