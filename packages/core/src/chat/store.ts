@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNull, max, min } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, max, min, sql } from "drizzle-orm";
 import { now, type Db } from "../db/client";
 import { chatFiles, chatMessages, chats, type ChatMessageRow, type ChatRow } from "../db/schema";
 import type { Citation, ProposedAction } from "./types";
@@ -134,6 +134,93 @@ export function listChats(db: Db, opts: { limit?: number } = {}): ChatSummary[] 
       const said = byChat.get(chat.id);
       if (!said) return [];
       return [{ ...chat, messageCount: said.messageCount, lastAt: said.lastAt, firstQuestion: asked.get(chat.id) ?? null }];
+    })
+    .slice(0, opts.limit ?? HISTORY_LIMIT);
+}
+
+/** A History row a search found, with the line it was found on. */
+export interface ChatSearchHit extends ChatSummary {
+  /** Where the words were: the conversation's own name, or something said in it. */
+  match: "name" | "said";
+  /** The words around the first one found, when it was said rather than named. */
+  snippet: string | null;
+}
+
+/** How much of a message a History hit shows around the word that matched. */
+const SNIPPET_RADIUS = 70;
+
+/** `%` and `_` mean something to LIKE; a question mark does not. */
+function likePattern(word: string): string {
+  return `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/** The chats holding a message with this word in it. */
+function chatsSaying(db: Db, word: string): Set<string> {
+  const pattern = likePattern(word);
+  const rows = db
+    .selectDistinct({ chatId: chatMessages.chatId })
+    .from(chatMessages)
+    .where(sql`lower(${chatMessages.content}) like ${pattern} escape '\\'`)
+    .all();
+  return new Set(rows.map((r) => r.chatId));
+}
+
+/** The line a hit shows: what was said around the word, trimmed to fit. */
+function snippetFor(db: Db, chatId: string, word: string): string | null {
+  const pattern = likePattern(word);
+  const row = db
+    .select({ content: chatMessages.content })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.chatId, chatId), sql`lower(${chatMessages.content}) like ${pattern} escape '\\'`))
+    .orderBy(asc(chatMessages.createdAt))
+    .get();
+  if (!row) return null;
+  const flat = row.content.replace(/\s+/g, " ").trim();
+  const at = flat.toLowerCase().indexOf(word);
+  if (at < 0) return flat.slice(0, SNIPPET_RADIUS * 2);
+  const from = Math.max(0, at - SNIPPET_RADIUS);
+  const to = Math.min(flat.length, at + word.length + SNIPPET_RADIUS);
+  return `${from > 0 ? "…" : ""}${flat.slice(from, to)}${to < flat.length ? "…" : ""}`;
+}
+
+/**
+ * History's search (spec 13; `HISTORY_LIMIT` has always said the operator
+ * would have to search past it). A conversation matches when every word is
+ * somewhere in it — in the name History calls it by, or in anything either
+ * of them said — so "victoria invoice" finds the conversation about both and
+ * not the two about one each.
+ *
+ * It is the words themselves, not what they meant: this is the operator
+ * looking for a conversation they remember having, where a near-miss is
+ * worse than nothing. Mail has the meaning half; this does not need it.
+ *
+ * One query per word rather than one pass over every message: the words are
+ * few, the messages are not, and the snippet is read only for what matched.
+ */
+export function searchChats(db: Db, query: string, opts: { limit?: number } = {}): ChatSearchHit[] {
+  const words = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
+  if (words.length === 0) return [];
+
+  const said = words.map((word) => chatsSaying(db, word));
+  return listChats(db, { limit: Number.MAX_SAFE_INTEGER })
+    .flatMap((chat): ChatSearchHit[] => {
+      // What the row on screen actually reads: the conversation's name, and
+      // the opening question only where History prints it, which is the
+      // general ones. A thread's row shows its mail and not the question, so
+      // a word found only there has to be quoted like any other (caught in
+      // the browser, 2026-10-21: a row that matched said nothing about why).
+      const name = `${chat.title} ${chat.kind === "general" ? (chat.firstQuestion ?? "") : ""}`.toLowerCase();
+      // Every word, or it is not this conversation they are looking for.
+      let named = 0;
+      for (const [i, word] of words.entries()) {
+        const inName = name.includes(word);
+        if (!inName && !said[i]!.has(chat.id)) return [];
+        if (inName) named++;
+      }
+      // Named throughout: the row already says it, so there is nothing to quote.
+      if (named === words.length) return [{ ...chat, match: "name" as const, snippet: null }];
+      const spoken = words.find((word, i) => !name.includes(word) && said[i]!.has(chat.id))!;
+      return [{ ...chat, match: "said" as const, snippet: snippetFor(db, chat.id, spoken) }];
     })
     .slice(0, opts.limit ?? HISTORY_LIMIT);
 }

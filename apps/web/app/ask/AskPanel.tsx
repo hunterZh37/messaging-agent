@@ -70,8 +70,10 @@ import {
   attachChatFileToDraftAction,
   listChatFilesAction,
   listChatsAction,
+  searchChatsAction,
   type ChatFile,
   type ChatHistoryRow,
+  type ChatSearchRow,
   deleteChatAction,
 } from "./actions";
 import { useAsk, type LookingAtDraft } from "./AskProvider";
@@ -526,6 +528,12 @@ function ResizeGrip() {
  */
 function History({ onPick, onBack, onDeleted }: { onPick: (chatId: string) => void; onBack: () => void; onDeleted: (chatId: string) => void }) {
   const [chats, setChats] = useState<ChatHistoryRow[] | null>(null);
+  // What the operator is looking for, and what came back for it (2026-10-21).
+  // The list is unsearched History; `found` is null whenever the box is empty,
+  // which is what tells the two apart.
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<ChatSearchRow[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   // The × asks once: the first press turns into "Delete N messages?", the
   // second deletes. Moving to another row or waiting resets it (operator,
@@ -550,14 +558,42 @@ function History({ onPick, onBack, onDeleted }: { onPick: (chatId: string) => vo
     return () => clearTimeout(id);
   }, [arming]);
 
+  // Typed-into rather than typed-out: a quarter second after the last key,
+  // so a word being spelled is one search and not six.
+  useEffect(() => {
+    const wanted = query.trim();
+    if (wanted === "") {
+      setFound(null);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    let live = true;
+    const id = setTimeout(() => {
+      void searchChatsAction(wanted).then((rows) => {
+        if (!live) return;
+        setFound(rows);
+        setSearching(false);
+      });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [query]);
+
   async function remove(chat: ChatHistoryRow) {
     setArming(null);
     setError(null);
     const r = await deleteChatAction(chat.id);
     if ("error" in r) return setError(r.error);
     setChats((prev) => (prev ?? []).filter((c) => c.id !== chat.id));
+    setFound((prev) => (prev === null ? null : prev.filter((c) => c.id !== chat.id)));
     onDeleted(chat.id);
   }
+
+  // What the list is showing: what was found, or all of it.
+  const shown: (ChatHistoryRow | ChatSearchRow)[] | null = found ?? chats;
 
   return (
     <>
@@ -567,11 +603,32 @@ function History({ onPick, onBack, onDeleted }: { onPick: (chatId: string) => vo
         </button>
         <span className="ask-history-title">History</span>
       </div>
+      {/* Past the fifty rows below and into what was said in them (operator,
+          2026-10-21): a conversation is findable by anything they remember
+          about it, not only by what it is called. */}
+      <div className="ask-history-search">
+        <input
+          type="search"
+          className="field"
+          value={query}
+          placeholder="Search conversations…"
+          aria-label="Search conversations"
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // Escape clears the box before it closes anything.
+            if (e.key === "Escape" && query !== "") {
+              e.stopPropagation();
+              setQuery("");
+            }
+          }}
+        />
+      </div>
       <div className="ask-scroll ask-history-list">
-        {chats === null ? <p className="ask-empty">Looking…</p> : null}
-        {chats !== null && chats.length === 0 ? <p className="ask-empty">Nothing here yet. Ask Celeste something and it will be.</p> : null}
+        {shown === null || (searching && found === null) ? <p className="ask-empty">Looking…</p> : null}
+        {found !== null && found.length === 0 && !searching ? <p className="ask-empty">Nothing said in any conversation matches those words.</p> : null}
+        {found === null && chats !== null && chats.length === 0 ? <p className="ask-empty">Nothing here yet. Ask Celeste something and it will be.</p> : null}
         {error ? <div className="error">{error}</div> : null}
-        {(chats ?? []).map((chat) => (
+        {(shown ?? []).map((chat) => (
           <div key={chat.id} className="ask-history-item">
             <button type="button" className="ask-history-row" onClick={() => onPick(chat.id)}>
               <span className="ask-history-name">{conversationAboutLabel(chat.title, chat.firstQuestion)}</span>
@@ -580,6 +637,9 @@ function History({ onPick, onBack, onDeleted }: { onPick: (chatId: string) => vo
                 {chatCountLabel(chat.messageCount)}
                 {chat.inputTokens + chat.outputTokens > 0 ? ` · ${conversationCostLabel(chat.costUsd)}` : ""}
               </span>
+              {/* Found on a line neither the name nor the first question
+                  shows: that line, so the row says why it is here. */}
+              {"snippet" in chat && chat.snippet ? <span className="ask-history-found">{chat.snippet}</span> : null}
             </button>
             {arming === chat.id ? (
               <button type="button" className="btn quiet ask-history-confirm" onClick={() => void remove(chat)}>

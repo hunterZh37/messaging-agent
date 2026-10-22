@@ -20,6 +20,7 @@ import {
   listChatFiles,
   listChatMessages,
   listChats,
+  searchChats,
   listDraftAttachments,
   loadPipelineInputs,
   providerForRole,
@@ -60,6 +61,12 @@ export interface OpenChat {
   usage: ConversationUsage;
 }
 
+/** A History row a search found: the same row, with where the words were. */
+export interface ChatSearchRow extends ChatHistoryRow {
+  match: "name" | "said";
+  snippet: string | null;
+}
+
 /** A History row, with what the conversation cost beside how much was said in it. */
 export interface ChatHistoryRow extends ChatSummary {
   costUsd: number;
@@ -92,11 +99,10 @@ export async function deleteChatAction(chatId: string): Promise<{ ok: true } | S
   return deleteChat(db, chatId) ? { ok: true } : { error: "That conversation is already gone." };
 }
 
-/** History: every conversation anything was said in, spoken to last on top. */
-export async function listChatsAction(): Promise<ChatHistoryRow[]> {
-  const { db } = core();
+/** What a row costs, read once for the whole list. */
+function withCost(db: ReturnType<typeof core>["db"]) {
   const spent = new Map(usageByConversation(db).map((u) => [u.chatId, u]));
-  return listChats(db).map((chat) => {
+  return <T extends { id: string }>(chat: T) => {
     const u = spent.get(chat.id);
     return {
       ...chat,
@@ -105,7 +111,24 @@ export async function listChatsAction(): Promise<ChatHistoryRow[]> {
       outputTokens: u?.outputTokens ?? 0,
       estimated: u?.estimated ?? false,
     };
-  });
+  };
+}
+
+/** History: every conversation anything was said in, spoken to last on top. */
+export async function listChatsAction(): Promise<ChatHistoryRow[]> {
+  const { db } = core();
+  return listChats(db).map(withCost(db));
+}
+
+/**
+ * History's search box (operator, 2026-10-21: "provide a search for my chat
+ * history with celeste"). It reaches past the fifty rows the list shows, and
+ * into what was said in them, so a conversation is findable by anything the
+ * operator remembers about it rather than only by what it is called.
+ */
+export async function searchChatsAction(query: string): Promise<ChatSearchRow[]> {
+  const { db } = core();
+  return searchChats(db, query).map(withCost(db));
 }
 
 /** One conversation from History, reopened where it left off. */

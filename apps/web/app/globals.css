@@ -1422,6 +1422,13 @@ html[data-switching] .inbox-grid, html[data-switching] main > .empty-wrap { opac
 .ask-history-row:hover { border-color: var(--line); background: color-mix(in srgb, var(--fg) 4%, transparent); }
 .ask-history-name { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-history-meta { font-size: 11.5px; color: var(--muted); }
+/* The search box over History (operator, 2026-10-21), its own band between
+   the heading and the rows so neither scrolls away from the other. */
+.ask-history-search { padding: 8px 10px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.ask-history-search .field { width: 100%; height: 34px; font-size: 13px; }
+/* The line a conversation was found on, when it is not the one above it.
+   Two lines at most: a quote, not the message. */
+.ask-history-found { font-size: 11.5px; color: var(--muted); max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* What Celeste is looking at, and the way to stop her looking at it. */
 /* General or the thread on screen: two tabs, one tap (2026-09-14). */
 .ask-tabs { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
