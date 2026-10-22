@@ -516,6 +516,36 @@ describe("askCeleste", () => {
     expect(client.requests).toHaveLength(2);
   });
 
+  /**
+   * "find my email with <person> the latest one" came back with the latest
+   * message *from* them, which was not the latest message in the
+   * conversation: the operator had answered it the next day. Two things were
+   * missing
+   * (operator, 2026-10-21). Nothing told Celeste she was allowed to ask which
+   * reading was meant — the only line that did sat inside the drafting rules
+   * — and nothing said that mail "with" someone is both halves of it, where
+   * search_inbox's `from` returns one.
+   */
+  it("tells Celeste to ask which reading is meant, and that mail with someone is both halves", async () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", subject: "March invoice", bodyText: "due on the 30th" }]);
+    const chat = getOrCreateChat(db);
+    const client = new FakeChatClient([textResponse("Which one do you mean?")]);
+    client.inspect = (request) => {
+      const rules = request.system[0]!.text;
+      // Permission to ask, and to ask alone: an answer offered beside the
+      // question is the guess this rule exists to stop.
+      expect(rules).toContain("two readings that would give different answers");
+      expect(rules).toContain("one question, no answer beside it, nothing proposed");
+      // And the reason that question was needed at all.
+      expect(rules).toContain('Mail "with" someone is the whole conversation');
+      expect(rules).toContain("before calling any message the latest one");
+    };
+
+    await askCeleste(db, { client, clock: clockFrom(1000) }, { chatId: chat.id, question: "find my email with Dana the latest one", contextThreadId: null });
+    expect(client.requests).toHaveLength(1);
+  });
+
   it("cites the messages it named, whether by marker or by id from a tool", async () => {
     const db = testDb();
     seedMail(db, [
