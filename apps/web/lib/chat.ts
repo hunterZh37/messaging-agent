@@ -411,6 +411,26 @@ export function autoRunsDraft(
 }
 
 /**
+ * The compose that runs on its own (operator, 2026-10-21: "should not need to
+ * click on the button", "this should open automatically"). Mail to someone
+ * there is no thread with used to wait for a press, on the grounds that the
+ * address and the subject were the operator's to check first. They still are
+ * — on the card, which is where the draft lands and which opens with it — and
+ * nothing is sent either way, because Send is a second press of their own.
+ *
+ * One compose runs. A turn carrying several is a batch, and a batch keeps its
+ * buttons, the same way a draft over six threads does.
+ */
+export function autoRunsCompose(actions: ProposedAction[]): ProposedAction | null {
+  const composed = actions.filter((a) => a.kind === "compose");
+  if (composed.length !== 1) return null;
+  const only = composed[0]!;
+  // An address is the one thing a compose cannot be written without; core
+  // refuses the proposal before this, so a turn that has none is an old row.
+  return (only.to?.length ?? 0) > 0 ? only : null;
+}
+
+/**
  * A draft proposal that lands on the card already open (2026-09-14). Told to
  * "draft an email saying X" over a thread whose draft is in front of them,
  * Celeste sometimes proposes a new draft instead of `apply_draft`; the

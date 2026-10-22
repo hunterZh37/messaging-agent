@@ -10,6 +10,7 @@ import {
   askPlaceholder,
   askTabs,
   opensAskForDraft,
+  autoRunsCompose,
   autoRunsDraft,
   revisesOpenDraft,
   ASK_WIDTH_DEFAULT,
@@ -432,5 +433,34 @@ describe("autoRunsDraft", () => {
     const opened = { kind: "open_thread" as const, threadIds: ["a1:t1"] };
     expect(autoRunsDraft([opened], { threadId: "a1:t1" })).toBeNull();
     expect(autoRunsDraft([opened, reply("a1:t1")], { threadId: "a1:t1" })?.threadId).toBe("a1:t1");
+  });
+});
+
+/**
+ * Mail to someone there is no thread with writes itself too (operator,
+ * 2026-10-21: "should not need to click on the button"). It has no thread to
+ * sit under, so the card opens in the queue instead; the address and the
+ * subject are on it, and Send is still a press of their own.
+ */
+describe("autoRunsCompose", () => {
+  const compose = (to: string[]) => ({ kind: "compose" as const, threadIds: [], to, subject: "Note to self" });
+
+  it("runs the one compose in an answer, whatever is on screen", () => {
+    const only = compose(["her@example.com"]);
+    expect(autoRunsCompose([only])).toBe(only);
+  });
+
+  it("leaves several composes as buttons: a batch is still theirs to agree to", () => {
+    expect(autoRunsCompose([compose(["a@example.com"]), compose(["b@example.com"])])).toBeNull();
+  });
+
+  it("ignores a compose with nobody to send to", () => {
+    expect(autoRunsCompose([compose([])])).toBeNull();
+    expect(autoRunsCompose([{ kind: "compose" as const, threadIds: [], subject: "x" }])).toBeNull();
+  });
+
+  it("ignores everything that is not a compose", () => {
+    const draft = { kind: "draft_reply" as const, threadIds: ["a1:t1"] };
+    expect(autoRunsCompose([draft, { kind: "open_thread" as const, threadIds: ["a1:t1"] }])).toBeNull();
   });
 });

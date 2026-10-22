@@ -20,6 +20,7 @@ import {
   askEmptyLine,
   askPlaceholder,
   askTabs,
+  autoRunsCompose,
   autoRunsDraft,
   ASK_WIDTH_DEFAULT,
   ASK_WIDTH_MIN,
@@ -870,6 +871,7 @@ export function AskPanel() {
         // keeps its button, because a sweep is theirs to agree to.
         await runDraftFor(turn);
         await reviseOpenDraftFor(turn);
+        await runComposeFor(turn);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -901,6 +903,41 @@ export function AskPanel() {
     setDrafted((prev) => new Map(prev).set(turn.id, r.draftIds));
     // The thread page shows the card, and the Drafts page takes the new draft
     // into its list; both are the server's to say again.
+    router.refresh();
+  }
+
+  /**
+   * The composed mail runs itself too (operator, 2026-10-21: "should not need
+   * to click on the button"). There is no thread for the card to sit under,
+   * so the queue is where it appears: the draft is written and the page opens
+   * on it, with the address and the subject there to be read. Nothing goes
+   * anywhere — Send is still their own press.
+   *
+   * A reply the panel just wrote wins: that answer already has its draft, and
+   * a compose beside it would be a second card for the same question.
+   */
+  async function runComposeFor(turn: Turn) {
+    if (autoRunsDraft(turn.actions, { threadId: lookingAt?.threadId ?? null, draftThreadId: latestDraft.current?.threadId ?? null })) return;
+    const action = autoRunsCompose(turn.actions);
+    if (!action) return;
+    setDrafted((prev) => new Map(prev).set(turn.id, "running"));
+    const r = await askComposeAction({
+      to: action.to ?? [],
+      ...(action.cc && action.cc.length > 0 ? { cc: action.cc } : {}),
+      subject: action.subject ?? "",
+      ...(action.instruction ? { instruction: action.instruction } : {}),
+    });
+    if (!("draftIds" in r) || r.draftIds.length === 0) {
+      setDrafted((prev) => {
+        const next = new Map(prev);
+        next.delete(turn.id);
+        return next;
+      });
+      return setError("error" in r && r.error ? r.error : "The draft could not be written.");
+    }
+    setDrafted((prev) => new Map(prev).set(turn.id, r.draftIds));
+    // Pushed, not replaced: whatever they were reading is one Back away.
+    router.push(`/drafts?draft=${r.draftIds[0]}`);
     router.refresh();
   }
 
