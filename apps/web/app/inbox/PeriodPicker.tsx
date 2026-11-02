@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Floating, useAnchoredPanel } from "@/lib/anchored";
 import { selectWindowAction } from "../queue/actions";
 import type { HeaderChip } from "./HeaderChips";
-import { ChevronIcon } from "./icons";
+import { CalendarIcon, ChevronIcon } from "./icons";
 
 /**
  * The window as a filter (operator, 2026-09-15: "I like top header to feel
@@ -54,6 +54,7 @@ export function PeriodPicker({ chips }: { chips: HeaderChip[] }) {
   return (
     <div className="filter-menu" ref={wrap}>
       <button ref={button} type="button" className="filter-chip period-chip" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <CalendarIcon />
         <span className="filter-chip-label">Period</span>
         <span className="filter-chip-value">{current.name}</span>
         <ChevronIcon />

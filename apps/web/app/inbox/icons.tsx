@@ -21,6 +21,22 @@ export function ChevronIcon() {
 }
 
 /**
+ * The period chip's glyph, for a phone (operator, 2026-11-02: "make period
+ * more obvious visually on both mobile and desktop"). The word PERIOD is
+ * hidden on a phone, where the chip has 78px and the value needs all of it,
+ * so the chip said "30 days" and nothing about what the thirty days were.
+ * A calendar says which filter in a sixth of the room the word wanted.
+ */
+export function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="period-glyph">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+    </svg>
+  );
+}
+
+/**
  * The two row controls, for a phone (operator, 2026-09-21). There the strip
  * is always on screen, so the words File and Move cost 42% of a 390px row
  * before a subject gets a character. The glyph says the same thing in a

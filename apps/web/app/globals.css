@@ -1286,6 +1286,27 @@ html[data-switching] .inbox-grid, html[data-switching] main > .empty-wrap { opac
 .filter-chip:hover { border-color: var(--fg); }
 .filter-chip[aria-expanded="true"] { border-color: var(--accent); }
 .filter-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Period wears the tint (operator, 2026-11-02: "make period more obvious
+   visually on both mobile and desktop"). Of the three filters it is the one
+   that silently decides how much mail there is to see, and a plain chip on a
+   plain header did not say so. A 12% wash of the accent over the card reads
+   as live at a glance in both themes and still leaves --fg at its usual
+   contrast; the border carries the same colour so the shape is edged, not
+   just filled. Inbox and Project stay plain, so one chip stands out rather
+   than three competing. */
+.filter-chip.period-chip {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+.filter-chip.period-chip:hover,
+/* The open state is a full-strength accent edge on every chip; the tint's own
+   border matches this rule's specificity, so Period has to say it again or it
+   would be the one chip that did not look open while its panel was. */
+.filter-chip.period-chip[aria-expanded="true"] { border-color: var(--accent); }
+.filter-chip.period-chip .filter-chip-label { color: color-mix(in srgb, var(--fg) 70%, var(--ink-soft)); }
+/* The glyph is the phone's stand-in for the word, so where the word shows it
+   would only say the same thing twice. */
+.period-glyph { display: none; }
 /* The small caps on a filter chip (operator, 2026-10-09: "make the header
    labels easier to spot"). Uppercase at 11px needs more air between letters
    than lowercase does — at 0.04em the word read as a grey smudge — and a step

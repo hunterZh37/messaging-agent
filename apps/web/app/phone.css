@@ -55,6 +55,11 @@
   /* Value and chevron only: the words INBOX, PERIOD and PROJECT are what the
      panel that opens says anyway, and they cost half the room. */
   .head-filters .filter-chip-label { display: none; }
+  /* ...so Period says which filter it is with a calendar instead (operator,
+     2026-11-02: "make period more obvious visually on both mobile and
+     desktop"). Without it the chip read "30 days" and nothing said thirty
+     days of what. The glyph takes the accent, matching the chip's tint. */
+  .head-filters .period-glyph { display: block; width: 12px; height: 12px; margin-right: -2px; color: var(--accent); }
   .head-title { font-size: 16px; }
   .head-div { display: none; }
   /* Every strip that scrolls: no scrollbar, a fade at the right edge, and
@@ -247,7 +252,14 @@
   }
   .head-filters > * { min-width: 0; }
   .head-filters > .switcher { flex: 1 1 0; }
-  .head-filters > .filter-menu { flex: 0 0 78px; }
+  /* Period's slot grew by the glyph's width and its gap (2026-11-02). At 78px
+     it fitted "30 days" and the chevron exactly; the calendar needs the room
+     back or the longest value, "30 days", clips by a couple of pixels. 100px
+     is that measured at 390px, not a guess: the glyph is drawn a size down
+     and pulled 2px closer than the chip's gap, so Period takes 22px more
+     than it did rather than 28, and Inbox beside it still spells "All
+     inboxes" in full. */
+  .head-filters > .filter-menu { flex: 0 0 100px; }
   .head-filters > .filter-menu.project-menu { flex: 1.25 1 0; }
   .head-filters > .head-hint { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head-filters > :last-child { margin-right: 0; }
