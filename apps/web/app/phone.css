@@ -377,6 +377,13 @@
   .scroll-end {
     bottom: calc(105px + env(safe-area-inset-bottom));
   }
+  /* The box to type in keeps the same corner clear as the bar under it
+     (operator, 2026-11-02: "the celeste buttons is covering the send
+     button"). Lifting Ask Celeste off the bar put its circle straight onto
+     the composer's send arrow, which sits in exactly the same column one row
+     up: the whole bottom-right 60px belongs to that button, on every row
+     near it, or it lands on whatever is there. */
+  .text-composer-row { padding-right: 60px; }
   /* Opening a chat scrolls to the box to type in; the bar above is fixed
      over the foot of the page, so the box asks for that much clearance. */
   .text-composer {
