@@ -28,6 +28,7 @@ import { ThreadPane } from "./ThreadPane";
 import { WaitingButton } from "./WaitingButton";
 import { MoveToProject } from "./MoveToProject";
 import { AddToAlex, AlexItems } from "./AddToAlex";
+import { ThreadMore } from "./ThreadMore";
 import { TextComposer } from "./TextComposer";
 import { UnhideButton } from "./UnhideButton";
 import { StickToBottom } from "./StickToBottom";
@@ -265,6 +266,24 @@ export default async function ThreadPage({
                   nextHref={neighbour ? viewHref(threadPath(neighbour), { ...headerParams, folder }) : viewHref(FOLDER_PATHS[folder], { ...headerParams, folder: undefined })}
                 />
               ) : null}
+              {folder === "trash" ? (
+                <PutBackButton
+                  threadId={threadId}
+                  chat={isChat}
+                  nextHref={neighbour ? viewHref(threadPath(neighbour), { ...headerParams, folder }) : viewHref(FOLDER_PATHS[folder], { ...headerParams, folder: undefined })}
+                />
+              ) : null}
+              <MoveToProject
+                threadId={threadId}
+                accountId={view.account.id}
+                projects={view.projects}
+                currentId={view.project?.id ?? null}
+                unfiledLabel={UNFILED}
+              />
+              {/* Move to project stays on the bar; Delete, Archive and Add to
+                  Alex sit behind the one quiet button beside it (operator,
+                  2026-11-02). */}
+              <ThreadMore>
               {/* Any inbox thread can go, not only the safe-to-delete ones:
                   the sorter says what to look at and the operator decides
                   what goes (spec 10a, 2026-09-11). It goes at once, to the
@@ -291,23 +310,10 @@ export default async function ThreadPage({
                   emptyHref={viewHref(FOLDER_PATHS[folder], { ...headerParams, folder: undefined })}
                 />
               ) : null}
-              {folder === "trash" ? (
-                <PutBackButton
-                  threadId={threadId}
-                  chat={isChat}
-                  nextHref={neighbour ? viewHref(threadPath(neighbour), { ...headerParams, folder }) : viewHref(FOLDER_PATHS[folder], { ...headerParams, folder: undefined })}
-                />
-              ) : null}
-              <MoveToProject
-                threadId={threadId}
-                accountId={view.account.id}
-                projects={view.projects}
-                currentId={view.project?.id ?? null}
-                unfiledLabel={UNFILED}
-              />
               {/* Into the scheduling agent (spec 10e): a to-do, a reminder or
                   an event, written only because the operator pressed Add. */}
               <AddToAlex threadId={threadId} subject={view.thread.subject ?? ""} connected={alexConnected(cfg.alex)} />
+              </ThreadMore>
             </ThreadDraftHost>
             <AlexItems threadId={threadId} items={listAlexItems(db, threadId)} />
           </div>

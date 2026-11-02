@@ -855,6 +855,30 @@ button.chip:disabled { cursor: default; color: var(--muted); }
 .move-project > .btn { display: inline-flex; align-items: center; gap: 6px; }
 .move-project > .btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .move-project .switcher-panel { top: auto; bottom: 44px; left: 0; }
+/* The rest of the thread's actions, behind one button (operator, 2026-11-02:
+   "make the footer cleaner ... remove the unnecessary features"). It is drawn
+   as the quiet buttons beside it are, so the bar reads as one row of equals
+   with a door at the end rather than a control of a different kind. */
+.thread-more { position: relative; display: inline-flex; }
+.thread-more-btn { padding: 0 12px; }
+/* Three dots, filled: the row's other glyphs are 14px strokes, and a stroked
+   dot at that size is a ring. */
+/* Its own class, so it outranks `.thread-actions .btn svg` wherever that is
+   read: that rule draws a 14px stroked glyph with a label's worth of space
+   after it, and this one has no label to leave room for. */
+.thread-actions .btn svg.more-dots,
+.btn svg.more-dots { width: 20px; height: 20px; margin-right: 0; fill: currentColor; stroke: none; }
+.thread-more-panel { top: auto; bottom: 44px; right: 0; left: auto; width: 228px; display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+/* Each action fills the panel and starts at the same place, so the three read
+   as a list rather than three buttons that happen to be stacked. */
+.thread-more-panel > *,
+.thread-more-panel > * > .btn,
+.thread-more-panel > .btn { width: 100%; }
+/* Named through `.thread-actions` as well, so the phone's centred bar buttons
+   do not centre these: in a list the labels start at one place or the eye has
+   to hunt for each one. */
+.thread-actions .thread-more-panel .btn,
+.thread-more-panel .btn { justify-content: flex-start; height: 38px; }
 .switcher-hairline { height: 1px; margin: 6px 4px; background: var(--line); }
 .switcher-new { display: flex; align-items: center; gap: 6px; padding: 4px; }
 .switcher-new .field { min-height: 34px; }

@@ -324,6 +324,30 @@
   .thread-actions > :not(.btn) > .btn { width: 100%; }
   .thread-actions .move-project > .btn > span { overflow: hidden; text-overflow: ellipsis; }
   .thread-actions .move-project .switcher-panel { bottom: 42px; }
+  /* One row of quiet actions again (operator, 2026-11-02: "make the footer
+     cleaner and visually better structured"). Move to project takes the room
+     it needs for its words; the menu beside it is a square the width of a
+     thumb and never shrinks, so the row cannot wrap to the second line it
+     used to have. */
+  /* Right of the quiet row is where Ask Celeste floats, so the row ends 60px
+     early rather than running underneath it (operator, 2026-11-02: the
+     sparkle sat on top of "Move to project…"). The gap is on the menu, the
+     row's last item, so the primary button above keeps its full width —
+     nothing floats over that. */
+  .thread-actions > .thread-more { flex: 0 0 44px; width: 44px; margin-right: 60px; }
+  .thread-actions > .thread-more > .thread-more-btn { width: 44px; padding: 0; }
+  .thread-actions .thread-more-panel { bottom: 42px; }
+  /* Ask Celeste floats clear of the bar rather than on top of it (operator,
+     2026-11-02). At the foot of the screen its 56px circle covered the right
+     end of "Follow up with Celeste" and reached down over the quiet row; a
+     thread page is the one page with a fixed bar, so it is the one page where
+     the button starts higher. 108px is the two-row bar measured at 390px plus
+     its own 13px of air. The 60px the menu keeps on its right is the second
+     half of the same promise: a bar grown taller than measured — the drafter's
+     "nothing to answer" note does that — must still leave the menu tappable. */
+  body:has(.thread-actions) .ask-launch {
+    bottom: calc(108px + env(safe-area-inset-bottom));
+  }
   /* The drafter's "nothing to answer" note takes the bar's full width: the
      words on one line or two, Draft anyway on a row of its own under them
      (phone audit, 2026-09-11: the words squeezed into a column and the
@@ -343,18 +367,21 @@
        exactly the home indicator, about 34px, and the bottom of the thread sat
        under the bar. On a chat that bottom is the box you type in (operator,
        2026-09-17: the bottom panel is covering the text input). The floating
-       scroll button next to this always had the term; the padding did not. */
-    padding-bottom: calc(124px + env(safe-area-inset-bottom));
+       scroll button next to this always had the term; the padding did not.
+       The bar lost a row when Delete, Archive and Add to Alex moved behind
+       one button (2026-11-02), so the room kept for it came down with it:
+       95px measured at 390px, plus 10px of air. */
+    padding-bottom: calc(105px + env(safe-area-inset-bottom));
   }
   /* Above the fixed action bar, not under it. */
   .scroll-end {
-    bottom: calc(112px + env(safe-area-inset-bottom));
+    bottom: calc(105px + env(safe-area-inset-bottom));
   }
   /* Opening a chat scrolls to the box to type in; the bar above is fixed
      over the foot of the page, so the box asks for that much clearance. */
   .text-composer {
     /* Same term again: scrolled to without it, the box lands under the bar. */
-    scroll-margin-bottom: calc(134px + env(safe-area-inset-bottom));
+    scroll-margin-bottom: calc(115px + env(safe-area-inset-bottom));
   }
 
   /* A keyboard shortcut hint means nothing without a keyboard. */
