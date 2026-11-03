@@ -2,7 +2,7 @@ import type { Db } from "../db/client";
 import { EmbeddingsUnavailableError, type Embedder } from "../projects/embedder";
 import { QUERY_PREFIX } from "../projects/classify";
 import { explainScore } from "./score";
-import { ACCOUNT, COLUMNS, DEFAULT_LIMIT, MAX_SEARCH_LIMIT, ftsQuery, mergeHits, narrow, searchMessages, toHits, type SearchFilters, type SearchRow } from "./search";
+import { ACCOUNT, COLUMNS, DEFAULT_LIMIT, MAX_SEARCH_LIMIT, ftsQuery, mergeHits, narrow, searchMessages, searchTerms, toHits, type SearchFilters, type SearchRow } from "./search";
 import type { SearchHit } from "./types";
 
 /**
@@ -53,7 +53,7 @@ export async function searchByMeaning(db: Db, embedder: Embedder, query: string,
   // means, and an unclamped limit here once meant `limit * OVERSAMPLE`
   // bound parameters in `hitsFor`'s query below — enough of them, unguarded,
   // to throw "too many SQL variables" (2026-10-07).
-  const limit = Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT);
+  const limit = Math.max(1, Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT));
   let near: { message_id: string; distance: number }[];
   try {
     near = db.$client
@@ -135,7 +135,7 @@ export async function searchHybrid(db: Db, embedder: Embedder | undefined, query
   // Clamped once, here, by the same rule both halves already clamp by
   // (search.ts): `mergeHits` is handed the limit it returns at, not the
   // caller's raw one.
-  const limit = Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT);
+  const limit = Math.max(1, Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT));
   // `searchByMeaning` already never throws for the reasons it says above;
   // this catch is only for an embedder that throws something of its own, so
   // asking the vectors first never costs the keyword half its own answer.
@@ -155,6 +155,6 @@ export async function searchHybrid(db: Db, embedder: Embedder | undefined, query
   // A citation carries no query, and the panel knows the question they asked
   // Celeste rather than the one she passed to the tool — so a panel trying to
   // explain a score would be explaining it from the wrong words.
-  const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const terms = searchTerms(query);
   return mergeHits(words, meaning ?? [], limit).map((hit) => (hit.parts ? { ...hit, why: explainScore(hit.parts, terms) } : hit));
 }

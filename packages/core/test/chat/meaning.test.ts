@@ -317,16 +317,23 @@ describe("searchHybrid", () => {
   /**
    * The regression this whole fix must not cause (2026-10-07): a machine
    * with no Ollama has no meaning half to answer, so the sentence-shaped
-   * query above must still OR-fall-back exactly as `searchMessages` always
-   * has -- "noise" comes back, imperfect as that hit is, because an
-   * imperfect answer is what this machine has always given and still owes.
+   * query must still OR-fall-back rather than come back empty.
+   *
+   * What it falls back *on* changed on 2026-11-03: the question's content
+   * words, not its grammar. "noise" used to be this test's answer, matched
+   * on "what", "about" and "the" — the comment then called it "imperfect as
+   * that hit is", and it is exactly the kind of hit that sent the operator
+   * WhatsApp chats when they asked for an email. The fallback is still here,
+   * and still answers; it just no longer answers with a message whose only
+   * claim is that English was written in it.
    */
-  it("still OR-falls-back for a sentence-shaped query with no embedder, same as before this branch", async () => {
+  it("still OR-falls-back for a sentence-shaped query with no embedder, now on its content words", async () => {
     const db = testDbWithVectors();
     seedIndexed(db, "noise", { body: "What a day. I forgot about the meeting entirely." });
+    seedIndexed(db, "billing", { body: "The invoice is attached." });
 
     const hits = await searchHybrid(db, undefined, "what did Victoria say about the invoice");
-    expect(hits.map((h) => h.messageId)).toEqual(["noise"]);
+    expect(hits.map((h) => h.messageId)).toEqual(["billing"]);
     expect(hits[0]?.match).toBe("words");
   });
 });

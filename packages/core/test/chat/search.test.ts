@@ -409,3 +409,94 @@ describe("what a real search knows about its hits", () => {
     expect(hit!.parts).toBeUndefined();
   });
 });
+
+describe("a question's own words", () => {
+  // Operator, 2026-11-03: "find the email to chinat" found only chats. The
+  // AND query carried "find", "the", "email" and "to", which no message
+  // holds, so the keyword half matched nothing and only the embedder
+  // answered. The words that mean something are the ones to search by.
+  it("searches by the content words of a question, not its grammar", () => {
+    expect(ftsQuery("find the email to chinat", "AND")).toBe('"chinat"');
+    expect(ftsQuery("show me what victoria sent about the invoice", "AND")).toBe('"victoria" AND "sent" AND "invoice"');
+  });
+
+  it("keeps every word when a query is nothing but grammar, so it still searches for them", () => {
+    expect(ftsQuery("the to a", "AND")).toBe('"the" AND "to" AND "a"');
+    expect(ftsQuery("email", "AND")).toBe('"email"');
+    expect(ftsQuery("  ?! ", "AND")).toBeNull();
+  });
+
+  it("answers a naturally phrased question with the message its content words name", () => {
+    const db = testDb();
+    seedMail(db, [
+      { id: "m1", subject: "Co-owners", bodyText: "I have added Chinat Yu as a co-owner of the cPanel." },
+      { id: "m2", subject: "Lunch", bodyText: "Do you want to find the email about the booking?" },
+    ]);
+    expect(searchMessages(db, "find the email to chinat").map((h) => h.messageId)).toEqual(["a1:m1"]);
+  });
+});
+
+describe("mail and chats share the places", () => {
+  // Operator, 2026-11-03: searching "chinat" put 37 chats ahead of the first
+  // mail, because bm25 divides by document length and a WhatsApp line is five
+  // words against an email's several hundred. With a limit of 8, mail could
+  // not be reached at all.
+  it("keeps room for mail when short chats would otherwise take every place", () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", subject: "Co-owners", bodyText: `Chinat Yu was added as a co-owner. ${"Further wording in a long mail body. ".repeat(40)}` }]);
+    db.insert(accounts).values({ id: "wa", provider: "whatsapp", email: "whatsapp:1", displayName: "WhatsApp", createdAt: 1 }).run();
+    seedMail(
+      db,
+      Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, accountId: "wa", subject: "Group", fromName: "Group", fromAddress: "1@s.whatsapp.net", bodyText: "chinat" })),
+    );
+    db.update(messages).set({ folder: "messages" }).where(eq(messages.accountId, "wa")).run();
+
+    const hits = searchMessages(db, "chinat");
+    expect(hits).toHaveLength(8);
+    expect(hits.map((h) => h.channel)).toContain("mail");
+  });
+
+  it("still gives every place to one channel when only that channel matches", () => {
+    const db = testDb();
+    db.insert(accounts).values({ id: "wa", provider: "whatsapp", email: "whatsapp:1", displayName: "WhatsApp", createdAt: 1 }).run();
+    seedMail(
+      db,
+      Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, accountId: "wa", subject: "Group", fromName: "Group", fromAddress: "1@s.whatsapp.net", bodyText: "chinat" })),
+    );
+    db.update(messages).set({ folder: "messages" }).where(eq(messages.accountId, "wa")).run();
+    expect(searchMessages(db, "chinat")).toHaveLength(8);
+  });
+});
+
+describe("words that only look like grammar", () => {
+  // A month, a name, a country and a department: every stop-word list holds
+  // these four, and this mailbox has mail about all of them (2026-11-03).
+  it("keeps the words that are also names, places and things", () => {
+    expect(ftsQuery("the May invoice", "AND")).toBe('"May" AND "invoice"');
+    expect(ftsQuery("email from Will about the lease", "AND")).toBe('"Will" AND "lease"');
+    expect(ftsQuery("my US visa appointment", "AND")).toBe('"US" AND "visa" AND "appointment"');
+    expect(ftsQuery("the IT ticket", "AND")).toBe('"IT" AND "ticket"');
+    expect(ftsQuery("the Royal Mail parcel", "AND")).toBe('"Royal" AND "Mail" AND "parcel"');
+    expect(ftsQuery("that pull request", "AND")).toBe('"pull" AND "request"');
+    expect(ftsQuery("her out of office reply", "AND")).toBe('"out" AND "office" AND "reply"');
+    expect(ftsQuery("the can of paint", "AND")).toBe('"can" AND "paint"');
+  });
+
+  it("drops what an apostrophe leaves behind, which nobody searches for", () => {
+    expect(ftsQuery("what's the invoice", "AND")).toBe('"invoice"');
+    expect(ftsQuery("we've seen the lease", "AND")).toBe('"seen" AND "lease"');
+    // "don" stays: Don is a name, and this split cannot tell one from the other.
+    expect(ftsQuery("I don't have the lease", "AND")).toBe('"don" AND "lease"');
+  });
+});
+
+describe("a limit that makes no sense", () => {
+  it("still returns something rather than nothing or everything", () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", bodyText: "repeated" }, { id: "m2", bodyText: "repeated" }, { id: "m3", bodyText: "repeated" }]);
+    // SQLite reads LIMIT -1 as "no limit"; interleaving reads it as "no room".
+    // Neither is what a caller that passed it meant (review, 2026-11-03).
+    expect(searchMessages(db, "repeated", { limit: -1 })).toHaveLength(1);
+    expect(searchMessages(db, "repeated", { limit: 0 })).toHaveLength(1);
+  });
+});

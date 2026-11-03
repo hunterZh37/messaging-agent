@@ -1135,3 +1135,19 @@ describe("citations carry the card", () => {
     expect(read.why).toBeUndefined();
   });
 });
+
+describe("what Celeste is told about searching", () => {
+  // Operator, 2026-11-03: asked "find the email to chinat" and was handed
+  // WhatsApp and iMessage hits, with Celeste saying she found no actual
+  // email — while holding the `channel` filter that would have found one.
+  it("tells her to keep a search inside mail when the operator asks for an email", async () => {
+    const db = testDb();
+    const chat = getOrCreateChat(db);
+    const client = new FakeChatClient([textResponse("ok")]);
+
+    await askCeleste(db, { client, clock: clockFrom(1000) }, { chatId: chat.id, question: "find the email to chinat", contextThreadId: null });
+
+    const said = client.requests[0]!.system.map((b) => b.text).join("\n");
+    expect(said).toContain('"mail" when they ask for an email');
+  });
+});

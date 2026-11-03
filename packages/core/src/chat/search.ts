@@ -98,19 +98,65 @@ export function rebuildSearchIndexIfStale(db: Db): boolean {
 }
 
 /**
- * The operator's words are not FTS5 syntax. Every run of letters and digits
- * becomes one quoted term, so a colon, a quote, or a stray `NEAR` is content
- * rather than an operator that throws.
+ * The words a question is built out of rather than the words it is about
+ * (operator, 2026-11-03: "find the email to chinat" found only chats). The
+ * prompt asks Celeste to search in the operator's own phrasing, so the query
+ * arrives as a sentence — and every term has to appear, which no message
+ * containing "find" and "the" and "to" ever does. These carry no content in
+ * a mailbox: "email", "message" and "thread" name the medium rather than
+ * anything written in one, and a request like "show me" or "can you find"
+ * is addressed to Celeste, not to be looked for in the mail.
+ *
+ * Deliberately absent, though every list of English stop words holds them:
+ * "may", "will", "us", "it", "can", "mail", "pull", "look", "back", "out",
+ * "up" and "thread". Each is also a word an operator searches for on
+ * purpose — a month, a name, the country, the department, Royal Mail, a
+ * pull request, a backup, an out-of-office. Stripping is context-blind, and
+ * the guard below only helps when nothing at all is left, so dropping a word
+ * someone meant costs more than keeping a word they did not. "s", "t", "re",
+ * "ve" and "ll" are here for the opposite reason: they are what is left of
+ * "what\u2019s" and "don\u2019t" once the apostrophe is split on, and nobody
+ * searches for them.
+ */
+const GRAMMAR = new Set([
+  "a", "about", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "could", "did", "do", "does",
+  "email", "emails", "find", "for", "from", "get", "give", "had", "has", "have", "he", "her", "here", "his", "how", "i", "if", "in", "inbox",
+  "into", "is", "its", "ll", "me", "message", "messages", "might", "must", "my", "of", "on", "or", "our", "over", "please", "re",
+  "s", "search", "shall", "she", "should", "show", "so", "some", "t", "than", "that", "the", "their", "them", "then",
+  "there", "these", "they", "this", "those", "to", "ve", "was", "we", "were", "what", "when", "where", "which",
+  "who", "whom", "why", "with", "would", "you", "your",
+]);
+
+/**
+ * The terms a search actually runs on: every run of letters and digits, with
+ * the grammar dropped. A query that is nothing but grammar keeps all of it —
+ * someone searching for "the to a" means those words, and an empty query
+ * would silently answer a different question than the one they asked.
+ *
+ * Exported so that what the operator is told matched is what was searched
+ * for: `toHits` and `explainScore` name the terms, and naming "find" as a
+ * word that matched would be a lie about a word never looked for.
+ */
+export function searchTerms(query: string): string[] {
+  const all = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const content = all.filter((t) => !GRAMMAR.has(t.toLowerCase()));
+  return content.length > 0 ? content : all;
+}
+
+/**
+ * The operator's words are not FTS5 syntax. Every content word becomes one
+ * quoted term, so a colon, a quote, or a stray `NEAR` is content rather than
+ * an operator that throws.
  */
 export function ftsQuery(query: string, join: "AND" | "OR"): string | null {
-  const terms = query.match(/[\p{L}\p{N}_]+/gu);
-  if (!terms || terms.length === 0) return null;
+  const terms = searchTerms(query);
+  if (terms.length === 0) return null;
   return terms.map((t) => `"${t}"`).join(` ${join} `);
 }
 
 /** The same split `ftsQuery` makes, just counted rather than joined. */
 function wordCount(query: string): number {
-  return (query.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
+  return searchTerms(query).length;
 }
 
 export interface SearchRow {
@@ -235,12 +281,17 @@ export function toHits(rows: SearchRow[], terms: string[] = [], now: number = Da
   });
 }
 
-/** Words plus filters: the index decides the order, best match first. */
-function runMatch(db: Db, match: string, filters: SearchFilters, limit: number, terms: string[]): SearchHit[] {
+/** The two halves of the mailbox, as `narrow` already spells them (`SearchFilters.channel`). */
+const MAIL = "a.provider NOT IN ('imessage', 'whatsapp')";
+const CHATS = "a.provider IN ('imessage', 'whatsapp')";
+
+/** The ranked rows for one match, optionally held to one side of `MAIL`/`CHATS`. */
+function matchRows(db: Db, match: string, filters: SearchFilters, limit: number, only?: string): SearchRow[] {
   const { join, where, params } = narrow(filters);
+  if (only) where.push(only);
   // The project id binds in the join, ahead of every other parameter.
   const bound: (string | number)[] = [...(filters.projectId ? [filters.projectId] : []), match, ...params, limit];
-  const rows = db.$client
+  return db.$client
     .prepare(
       `SELECT ${COLUMNS}, snippet(messages_fts, 4, '', '', '…', 14) AS snippet, bm25(messages_fts) AS bm25
        FROM messages_fts f JOIN messages m ON m.id = f.message_id${ACCOUNT}${join}
@@ -248,6 +299,41 @@ function runMatch(db: Db, match: string, filters: SearchFilters, limit: number, 
        ORDER BY rank LIMIT ?`,
     )
     .all(...bound) as SearchRow[];
+}
+
+/**
+ * Two ranked lists as one, best first, taking from each in turn — the same
+ * alternation `mergeHits` makes of the words and the meaning, for the same
+ * reason: neither list has to beat the other to be seen. A list that runs
+ * out gives its places to the other, so one channel alone still fills the
+ * limit.
+ */
+function interleave(a: SearchRow[], b: SearchRow[], limit: number): SearchRow[] {
+  const out: SearchRow[] = [];
+  for (let i = 0; out.length < limit && (i < a.length || i < b.length); i++) {
+    for (const row of [a[i], b[i]]) {
+      if (row && out.length < limit) out.push(row);
+    }
+  }
+  return out;
+}
+
+/**
+ * Words plus filters: the index decides the order, best match first — but
+ * mail and chats are ranked against each other only within their own half
+ * (operator, 2026-11-03). bm25 divides by document length, so a five-word
+ * WhatsApp line scores above an email of several hundred words on the same
+ * term, every time: searching "chinat" put 37 chats ahead of the first mail
+ * that held it, and with a limit of 8 the mail could not be reached at all.
+ * Asking each half separately and taking from each in turn costs one more
+ * query and makes the limit something both channels share.
+ *
+ * A caller that named a `channel` has already said which half it wants, so
+ * it gets that half's ranking whole.
+ */
+function runMatch(db: Db, match: string, filters: SearchFilters, limit: number, terms: string[]): SearchHit[] {
+  if (filters.channel) return toHits(matchRows(db, match, filters, limit), terms);
+  const rows = interleave(matchRows(db, match, filters, limit, MAIL), matchRows(db, match, filters, limit, CHATS), limit);
   return toHits(rows, terms);
 }
 
@@ -299,12 +385,12 @@ const OR_FALLBACK_MAX_TERMS = 3;
  * back exactly as it always has.
  */
 export function searchMessages(db: Db, query: string, opts: SearchFilters = {}, fallback: "always" | "short-only" = "always"): SearchHit[] {
-  const limit = Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT);
+  const limit = Math.max(1, Math.min(opts.limit ?? DEFAULT_LIMIT, MAX_SEARCH_LIMIT));
   try {
     // The operator's own words, which `toHits` needs to say whether they were
     // in the subject — the one part of the score's reason that cannot be read
     // off the index (2026-10-07).
-    const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+    const terms = searchTerms(query);
     const all = ftsQuery(query, "AND");
     if (!all) return runFilters(db, opts, limit);
     const hits = runMatch(db, all, opts, limit, terms);
