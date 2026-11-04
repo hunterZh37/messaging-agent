@@ -1703,6 +1703,60 @@ textarea.field.ask-input { resize: none; font-size: 14px; min-height: 40px; heig
 .alex-free { display: flex; flex-direction: column; gap: 5px; }
 .alex-slots { display: flex; flex-wrap: wrap; gap: 4px; max-height: 92px; overflow-y: auto; }
 .alex-slots .chip { height: 26px; padding: 0 9px; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* On a phone it is a sheet, not a dropdown (operator, 2026-11-03, with a
+   screenshot of it half under the status bar and clipped at the right edge).
+   Add to Alex moved into the More menu on 2026-11-02, so the panel was being
+   anchored to a button two thirds of the way up the screen: 300px wide and
+   some 350px tall, with no room above it, nothing clamping it to the top of
+   the window and nothing scrolling once it ran out. The app already has one
+   answer for a dialog on a phone — .dialog-scrim's bottom sheet — and this
+   now uses it. The scrim's own top and bottom are set in JS from the visual
+   viewport, so the keyboard the Title field raises pushes the sheet up
+   instead of covering it, and a window Safari has panned upward to show that
+   field does not take the head of the sheet off the screen with it. */
+/* Off a phone the wrapper draws nothing at all: the panel inside it is placed
+   in the viewport by useAnchoredPanel, exactly as it was before there was a
+   wrapper. It exists so that crossing 600px swaps a class instead of a tree. */
+.alex-loose { display: contents; }
+@media (max-width: 599px) {
+  /* The status bar is the one thing the scrim may not reach under. */
+  .alex-scrim { align-items: flex-end; padding: env(safe-area-inset-top) 0 0; }
+  .alex-sheet {
+    /* .switcher-panel is an absolutely placed dropdown; in the scrim it is a
+       flex child, and .alex-panel's 100vw cap is the scrim's job now. */
+    position: static;
+    width: 100%;
+    max-width: none;
+    /* Of the scrim, which is already the part of the window that can be
+       seen; capped below its full height so the page behind still shows. */
+    max-height: min(100%, 86dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 10px;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    border-bottom: 0;
+  }
+  .alex-sheet:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* With the keyboard up the home indicator is covered anyway, and the room
+     kept clear of it is room the sheet needs for its fields. */
+  .alex-scrim[data-keyboard="up"] .alex-sheet { padding-bottom: 14px; }
+  /* .switcher-panel is a flex column, so a sheet taller than its max-height
+     would squash its own fields rather than scroll. Nothing in it shrinks. */
+  .alex-sheet > * { flex: 0 0 auto; }
+  /* A thumb, not a pointer: nothing in the sheet is under 44px. min-width
+     keeps a date or datetime field, which carries an intrinsic width of its
+     own on iOS, from pushing the sheet wider than the screen. */
+  .alex-sheet .field { min-height: 44px; min-width: 0; }
+  .alex-sheet .alex-kinds .chip { min-height: 44px; }
+  .alex-sheet .alex-check { min-height: 44px; }
+  .alex-sheet .alex-check input { width: 22px; height: 22px; }
+  .alex-sheet .alex-slots { max-height: 128px; }
+  .alex-sheet .alex-slots .chip { height: 36px; padding: 0 14px; font-size: 13px; }
+  /* Add and Cancel share the line, each half a screen wide. */
+  .alex-sheet .row { margin-top: 4px; flex-wrap: nowrap; }
+  .alex-sheet .row .btn { flex: 1 1 0; min-height: 44px; justify-content: center; }
+}
 /* Why a WhatsApp group has no reply box: the app never says which group is
    open, so Celeste will not send into one it cannot identify (2026-09-16). */
 .group-no-reply { margin: 14px 2px 2px; max-width: 62ch; }

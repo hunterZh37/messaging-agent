@@ -57,15 +57,76 @@ export function Floating({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
 }
 
-/** True while the viewport is desktop-wide, watched so a resize is not missed. */
-export function useWide(): boolean {
-  const [wide, setWide] = useState(false);
+/**
+ * Whether a media query holds, watched so a resize or a rotation is not
+ * missed. False on the server and on the first paint, so a component that
+ * uses it renders its desktop shape and corrects itself on mount.
+ */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    const q = window.matchMedia("(min-width: 900px)");
-    const read = () => setWide(q.matches);
+    const q = window.matchMedia(query);
+    const read = () => setOn(q.matches);
     read();
     q.addEventListener("change", read);
     return () => q.removeEventListener("change", read);
-  }, []);
-  return wide;
+  }, [query]);
+  return on;
+}
+
+/** True while the viewport is desktop-wide, watched so a resize is not missed. */
+export function useWide(): boolean {
+  return useMedia("(min-width: 900px)");
+}
+
+/** What the layout viewport has above and below what can actually be seen. */
+export type ViewportInset = { top: number; bottom: number };
+
+export const NO_INSET: ViewportInset = { top: 0, bottom: 0 };
+
+/**
+ * Where the visible part of the window is, in layout-viewport pixels. Both
+ * edges matter, not just the keyboard: Safari pans the visual viewport to
+ * reveal a focused field, so the top of the window can be off screen while
+ * the keyboard holds the bottom. A fixed box inset by both is exactly what
+ * can be seen.
+ *
+ * Rounded to whole pixels, because the visual viewport reports fractions
+ * while the keyboard is still sliding and a fractional offset would re-place
+ * the sheet on every frame of it. Neither edge goes negative: a visual
+ * viewport taller than the window is a rounding artefact, not a keyboard.
+ */
+export function visibleInset(innerHeight: number, viewportHeight: number, offsetTop: number): ViewportInset {
+  const top = Math.max(0, Math.floor(offsetTop));
+  return { top, bottom: Math.max(0, Math.floor(innerHeight - viewportHeight - offsetTop)) };
+}
+
+/**
+ * The visible window, watched (operator, 2026-11-03). iOS does not shrink the
+ * layout viewport when the keyboard comes up, so a `position: fixed` sheet
+ * pinned to the bottom of it goes behind the keyboard, and one pinned to the
+ * top goes under the status bar. Nothing but the visual viewport knows.
+ * Returns zeroes where there is no visualViewport to ask.
+ */
+export function useVisibleInset(active: boolean): ViewportInset {
+  const [inset, setInset] = useState(NO_INSET);
+  useEffect(() => {
+    if (!active) return setInset(NO_INSET);
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const read = () => {
+      const next = visibleInset(window.innerHeight, vv.height, vv.offsetTop);
+      // Same numbers, same object: a scroll event per frame would otherwise
+      // re-render the sheet through the whole of the keyboard's animation.
+      setInset((was) => (was.top === next.top && was.bottom === next.bottom ? was : next));
+    };
+    read();
+    vv.addEventListener("resize", read);
+    vv.addEventListener("scroll", read);
+    return () => {
+      vv.removeEventListener("resize", read);
+      vv.removeEventListener("scroll", read);
+    };
+  }, [active]);
+  return inset;
 }

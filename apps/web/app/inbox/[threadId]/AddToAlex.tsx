@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { AlexItem, AlexItemRow, AlexSlot } from "@messaging-agent/core";
 import { addToAlexAction, alexFreeTimesAction, retryAlexItemAction } from "../actions";
-import { Floating, useAnchoredPanel } from "@/lib/anchored";
+import { Floating, useAnchoredPanel, useMedia, useVisibleInset } from "@/lib/anchored";
 import { buildAlexItem, localValue } from "./alexForm";
 
 function CalendarIcon() {
@@ -72,28 +72,58 @@ export function AddToAlex({ threadId, subject, connected }: { threadId: string; 
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const router = useRouter();
+  /**
+   * On a phone this is a sheet, not a dropdown (operator, 2026-11-03, with a
+   * screenshot of it half under the status bar and clipped at the right
+   * edge). Anchored to a button that now lives inside the More menu, a 300px
+   * box some 350px tall opened from a point two thirds of the way up the
+   * screen: there was no room above it, nothing clamped it to the top, and
+   * nothing scrolled. 599px is the width the app's other dialogs already
+   * become sheets at.
+   */
+  const sheet = useMedia("(max-width: 599px)");
   // The bar sits at the foot of the thread, so the panel opens upward, and it
   // is painted at the end of the page so no column can paint over it
-  // (operator, 2026-09-19).
-  const placed = useAnchoredPanel(button, open, 300, "above");
+  // (operator, 2026-09-19). A sheet is placed by the scrim instead.
+  const placed = useAnchoredPanel(button, open && !sheet, 300, "above");
+  // The scrim is the visible window, not the layout one: the keyboard holds
+  // the bottom of the screen, and Safari pans the top of it out of sight to
+  // reveal whichever field was pressed.
+  const visible = useVisibleInset(open && sheet);
+  /**
+   * A sheet takes the screen, so it takes the focus with it — as the node
+   * lands, not in an effect: Floating only paints the portal on its second
+   * render, and an effect in here runs once, before there is a node to reach
+   * for. The dialog itself, never a field: focusing an input would raise the
+   * keyboard over the sheet before the operator has read it, which is also
+   * why autoFocus comes off on a phone.
+   */
+  const takeFocus = useCallback((el: HTMLDivElement | null) => {
+    if (el && sheet) el.focus();
+  }, [sheet]);
 
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
     }
-    function onDown(e: MouseEvent) {
+    function onDown(e: Event) {
       // The panel is painted at the end of the page now, so it is no longer
       // inside the wrapper and a press in it would read as a press outside.
+      // A press on the scrim around the sheet is outside, which is what
+      // tapping away from a sheet should mean.
       const t = e.target as HTMLElement | null;
       if (wrap.current?.contains(t) || t?.closest?.(".alex-panel")) return;
       setOpen(false);
     }
     window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onDown);
+    // pointerdown, not mousedown: a tap on a phone does not reliably raise a
+    // mouse event on something that takes no clicks, so tapping away from the
+    // sheet left it open (the trap ThreadMore came out of on 2026-11-02).
+    window.addEventListener("pointerdown", onDown);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("pointerdown", onDown);
     };
   }, [open]);
 
@@ -151,6 +181,116 @@ export function AddToAlex({ threadId, subject, connected }: { threadId: string; 
 
   const current = KINDS.find((k) => k.kind === kind)!;
 
+  const form = (
+    <>
+      {connected ? null : (
+        <div className="error">Alex is not connected. Put ALEX_MCP_TOKEN in .env and restart.</div>
+      )}
+      <div className="alex-kinds" role="radiogroup" aria-label="Kind">
+        {KINDS.map((k) => (
+          <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={`chip${kind === k.kind ? " on" : ""}`} onClick={() => setKind(k.kind)}>
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <span className="meta">{current.hint}</span>
+
+      <label className="alex-field">
+        <span className="meta">Title</span>
+        {/* A sheet opens on the bottom edge: autofocus there raises the
+            keyboard over half of it before the operator has read it. */}
+        <input className="field" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} autoFocus={!sheet} />
+      </label>
+
+      {kind === "actionable" ? (
+        <label className="alex-field">
+          <span className="meta">Day</span>
+          <input className="field" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+        </label>
+      ) : (
+        <label className="alex-field">
+          <span className="meta">Starts</span>
+          <input className="field" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+      )}
+
+      {kind === "actionable" && timed ? (
+        <label className="alex-field">
+          <span className="meta">At</span>
+          <input className="field" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        </label>
+      ) : null}
+
+      {kind === "event" || timed ? (
+        <label className="alex-field">
+          <span className="meta">Lasts</span>
+          <select className="field" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+            {[15, 20, 30, 45, 60, 90].map((m) => (
+              <option key={m} value={m}>{`${m} minutes`}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      {wantsTime ? (
+        <div className="alex-free">
+          <span className="meta">
+            {loadingFree
+              ? "Reading Alex…"
+              : free === null
+                ? ""
+                : free.length === 0
+                  ? "Alex has nothing free on this day. Type any time you like."
+                  : "Free in Alex"}
+          </span>
+          {free && free.length > 0 ? (
+            <div className="alex-slots">
+              {free.map((slot) => {
+                const at = new Date(slot.startISO);
+                const value = localValue(at);
+                // A chip sets the clock of whichever field this kind uses.
+                const clock = value.slice(11, 16);
+                const on = kind === "actionable" ? clock === time : value === start;
+                return (
+                  <button
+                    key={slot.startISO}
+                    type="button"
+                    className={`chip${on ? " on" : ""}`}
+                    onClick={() => (kind === "actionable" ? setTime(clock) : setStart(value))}
+                  >
+                    {at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {kind === "actionable" ? (
+        <label className="alex-check">
+          <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
+          <span className="meta">Give it a time</span>
+        </label>
+      ) : null}
+
+      {error ? <div className="error">{error}</div> : null}
+
+      <div className="row">
+        <button type="button" className="btn primary" disabled={pending || !connected} onClick={add}>
+          {pending ? "Adding…" : "Add"}
+        </button>
+        {/* A sheet has no corner to press past, so it carries its own way
+            out beside Add; a dropdown is dismissed by pressing the page. */}
+        {sheet ? (
+          <button type="button" className="btn quiet" disabled={pending} onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <div className="add-alex" ref={wrap}>
       <button ref={button} type="button" className="btn quiet" aria-haspopup="dialog" aria-expanded={open} disabled={pending} onClick={() => (open ? setOpen(false) : openPanel())}>
@@ -160,104 +300,28 @@ export function AddToAlex({ threadId, subject, connected }: { threadId: string; 
 
       {open ? (
         <Floating>
-        <div className="switcher-panel alex-panel" role="dialog" aria-label="Add to Alex" style={placed}>
-          {connected ? null : (
-            <div className="error">Alex is not connected. Put ALEX_MCP_TOKEN in .env and restart.</div>
-          )}
-          <div className="alex-kinds" role="radiogroup" aria-label="Kind">
-            {KINDS.map((k) => (
-              <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={`chip${kind === k.kind ? " on" : ""}`} onClick={() => setKind(k.kind)}>
-                {k.label}
-              </button>
-            ))}
-          </div>
-          <span className="meta">{current.hint}</span>
-
-          <label className="alex-field">
-            <span className="meta">Title</span>
-            <input className="field" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} autoFocus />
-          </label>
-
-          {kind === "actionable" ? (
-            <label className="alex-field">
-              <span className="meta">Day</span>
-              <input className="field" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
-            </label>
-          ) : (
-            <label className="alex-field">
-              <span className="meta">Starts</span>
-              <input className="field" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
-            </label>
-          )}
-
-          {kind === "actionable" && timed ? (
-            <label className="alex-field">
-              <span className="meta">At</span>
-              <input className="field" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-            </label>
-          ) : null}
-
-          {kind === "event" || timed ? (
-            <label className="alex-field">
-              <span className="meta">Lasts</span>
-              <select className="field" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-                {[15, 20, 30, 45, 60, 90].map((m) => (
-                  <option key={m} value={m}>{`${m} minutes`}</option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          {wantsTime ? (
-            <div className="alex-free">
-              <span className="meta">
-                {loadingFree
-                  ? "Reading Alex…"
-                  : free === null
-                    ? ""
-                    : free.length === 0
-                      ? "Alex has nothing free on this day. Type any time you like."
-                      : "Free in Alex"}
-              </span>
-              {free && free.length > 0 ? (
-                <div className="alex-slots">
-                  {free.map((slot) => {
-                    const at = new Date(slot.startISO);
-                    const value = localValue(at);
-                    // A chip sets the clock of whichever field this kind uses.
-                    const clock = value.slice(11, 16);
-                    const on = kind === "actionable" ? clock === time : value === start;
-                    return (
-                      <button
-                        key={slot.startISO}
-                        type="button"
-                        className={`chip${on ? " on" : ""}`}
-                        onClick={() => (kind === "actionable" ? setTime(clock) : setStart(value))}
-                      >
-                        {at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
+          {/* One wrapper either way, so crossing 600px or turning the phone
+              changes a class and not the tree: remounting here would throw
+              away the focus and half-typed title (review, 2026-11-03). On a
+              phone it is the scrim, pinned to what can actually be seen; on
+              a desktop it draws nothing and the panel places itself. */}
+          <div
+            className={sheet ? "dialog-scrim alex-scrim" : "alex-loose"}
+            style={sheet ? { top: visible.top, bottom: visible.bottom } : undefined}
+            data-keyboard={sheet && visible.bottom > 0 ? "up" : undefined}
+          >
+            <div
+              ref={takeFocus}
+              className={`switcher-panel alex-panel${sheet ? " alex-sheet" : ""}`}
+              role="dialog"
+              aria-label="Add to Alex"
+              aria-modal={sheet || undefined}
+              tabIndex={-1}
+              style={sheet ? undefined : placed}
+            >
+              {form}
             </div>
-          ) : null}
-
-          {kind === "actionable" ? (
-            <label className="alex-check">
-              <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
-              <span className="meta">Give it a time</span>
-            </label>
-          ) : null}
-
-          {error ? <div className="error">{error}</div> : null}
-
-          <div className="row">
-            <button type="button" className="btn primary" disabled={pending || !connected} onClick={add}>
-              {pending ? "Adding…" : "Add"}
-            </button>
           </div>
-        </div>
         </Floating>
       ) : null}
 
