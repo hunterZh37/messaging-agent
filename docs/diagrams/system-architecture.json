@@ -1126,7 +1126,7 @@
       "id": "push-out",
       "from": "server",
       "to": "push",
-      "label": "Reply notices",
+      "label": "Reply, sign-in, credit notices",
       "variant": "dashed",
       "fromSide": "left",
       "toSide": "right",
@@ -1252,10 +1252,19 @@
       "fromSide": "top",
       "toSide": "bottom",
       "via": [
-        [715, 220],
-        [620, 220]
+        [
+          715,
+          220
+        ],
+        [
+          620,
+          220
+        ]
       ],
-      "labelAt": [690, 222]
+      "labelAt": [
+        690,
+        222
+      ]
     },
     {
       "id": "embed-ollama",
@@ -1266,10 +1275,19 @@
       "fromSide": "top",
       "toSide": "bottom",
       "via": [
-        [620, 125],
-        [685, 125]
+        [
+          620,
+          125
+        ],
+        [
+          685,
+          125
+        ]
       ],
-      "labelAt": [650, 125]
+      "labelAt": [
+        650,
+        125
+      ]
     }
   ],
   "cards": [

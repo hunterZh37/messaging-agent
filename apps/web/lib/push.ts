@@ -1,8 +1,9 @@
 import webpush from "web-push";
 import { eq } from "drizzle-orm";
-import { deleteSubscription, listSubscriptions, needsReplySince, noticesFor, schema, type Notice } from "@messaging-agent/core";
+import { creditsState, deleteSubscription, listSubscriptions, needsReplySince, noticesFor, schema, type Notice } from "@messaging-agent/core";
 import { core } from "@/lib/core";
 import { announceSignin } from "@/lib/signinPush";
+import { announceCredits, type CreditsSaid } from "@/lib/creditsPush";
 
 /**
  * Push notifications to the phone (2026-09-14, the mobile plan's option 1).
@@ -123,4 +124,42 @@ export async function notifySignin(): Promise<void> {
   if (!configured()) return;
   const { announced, delivered } = await announceSignin(said(), lockedOut(), (notice) => sendNotices([notice]));
   if (delivered) console.log(`push: signin notice sent for ${announced.join(", ")}`);
+}
+
+/**
+ * Whether the phone has been told the sorter is out of credits. A module
+ * symbol rather than a field, for the reason the sign-in set is one: a dev
+ * server reloading this module must not forget what it has already said and
+ * buzz again.
+ */
+const CREDITS = Symbol.for("celeste.pushSaidCredits");
+
+function saidCredits(): CreditsSaid {
+  const g = globalThis as unknown as Record<symbol, CreditsSaid | undefined>;
+  g[CREDITS] ??= { out: false };
+  return g[CREDITS]!;
+}
+
+/**
+ * Tells the phone when the sorter has run out of credits (operator,
+ * 2026-11-08). Called from the mail clock, every tick rather than only when
+ * mail arrived: the recovery has to be noticed too, and the read is one
+ * indexed query against the ledger the sorter already writes.
+ *
+ * Their credits ran out for forty-four hours in November with 3,490 failed
+ * sorts and no word of it anywhere but the log.
+ */
+export async function notifyCredits(): Promise<void> {
+  if (!configured()) return;
+  const { db } = core();
+  const state = creditsState(db);
+  const said = saidCredits();
+  const tried = said.tried;
+  const { announced, delivered } = await announceCredits(said, state, (notice) => sendNotices([notice]));
+  // Said once, not once a tick. An undelivered notice is retried every two
+  // minutes for as long as the outage lasts, and logging each attempt would
+  // bury the log the way the 3,490 refusals did.
+  if (announced && (delivered || !tried)) {
+    console.log(`push: credits notice ${delivered ? "sent" : "not delivered, retrying each tick"} (${state.failures} failed)`);
+  }
 }

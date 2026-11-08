@@ -5071,7 +5071,7 @@
         <path data-edge-from="watcher" data-edge-to="connectors" data-edge-label="sync that chat now" data-edge-key="31" data-edge-id="watch-sync" data-composition-points="420,400;420,299" d="M 420 400 L 420 299" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="mailclock" data-edge-to="connectors" data-edge-label="fetch mail, then sort apart" data-edge-key="32" data-edge-id="mailclock-fetch" data-composition-points="420,164;420,235" d="M 420 164 L 420 235" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="lock" data-edge-to="server" data-edge-label="session checked" data-edge-key="33" data-edge-id="lock-app" data-composition-points="375,860;375,820;285,820;285,748;305,748" d="M 375 860 L 375 828 Q 375 820 367 820 L 293 820 Q 285 820 285 812 L 285 756 Q 285 748 293 748 L 305 748" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="server" data-edge-to="push" data-edge-label="Reply notices" data-edge-key="34" data-edge-id="push-out" data-composition-points="305,748;255,748;255,892;210,892" d="M 305 748 L 263 748 Q 255 748 255 756 L 255 884 Q 255 892 247 892 L 210 892" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="server" data-edge-to="push" data-edge-label="Reply, sign-in, credit notices" data-edge-key="34" data-edge-id="push-out" data-composition-points="305,748;255,748;255,892;210,892" d="M 305 748 L 263 748 Q 255 748 255 756 L 255 884 Q 255 892 247 892 L 210 892" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="push" data-edge-to="phone" data-edge-label="notification" data-edge-key="35" data-edge-id="push-phone" data-composition-points="125,924;125,1110" d="M 125 924 L 125 1110" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="tsserve" data-edge-to="lock" data-edge-label="proxy + Tailscale-User headers" data-edge-key="36" data-edge-id="ts-proxy" data-composition-points="415,1110;415,1017;375,1017;375,924" d="M 415 1110 L 415 1025 Q 415 1017 407 1017 L 383 1017 Q 375 1017 375 1009 L 375 924" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="phone" data-edge-to="tsctl" data-edge-label="auth, peer keys" data-edge-key="37" data-edge-id="phone-ctl" data-composition-points="125,1174;125,1212;705,1212;705,1174" d="M 125 1174 L 125 1204 Q 125 1212 133 1212 L 697 1212 Q 705 1212 705 1204 L 705 1174" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
@@ -5650,9 +5650,9 @@
           <rect x="289" y="800" width="82" height="14" rx="3" class="c-mask"/>
           <text x="330" y="810" class="t-muted" font-size="8" text-anchor="middle">session checked</text>
         </g>
-        <g data-detail="context" data-edge-from="server" data-edge-to="push" data-edge-label="Reply notices" data-edge-key="34" data-edge-id="push-out">
-          <rect x="103.8" y="830" width="72.4" height="14" rx="3" class="c-mask"/>
-          <text x="140" y="840" class="t-messagebus" font-size="8" text-anchor="middle">Reply notices</text>
+        <g data-detail="context" data-edge-from="server" data-edge-to="push" data-edge-label="Reply, sign-in, credit notices" data-edge-key="34" data-edge-id="push-out">
+          <rect x="63" y="830" width="154" height="14" rx="3" class="c-mask"/>
+          <text x="140" y="840" class="t-messagebus" font-size="8" text-anchor="middle">Reply, sign-in, credit notices</text>
         </g>
         <g data-detail="context" data-edge-from="push" data-edge-to="phone" data-edge-label="notification" data-edge-key="35" data-edge-id="push-phone">
           <rect x="91.2" y="1007" width="67.6" height="14" rx="3" class="c-mask"/>
