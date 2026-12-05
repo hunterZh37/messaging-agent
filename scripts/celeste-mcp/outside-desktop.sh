@@ -13,7 +13,10 @@
 # failure of this kind says which step failed instead of "couldn't start".
 set -u
 
-ROOT="/Users/hunterzhang/Desktop/messaging-agent"
+# This copy runs from ~/.local/bin, so it cannot find the repository by its own
+# location the way run.sh does. CELESTE_ROOT names it; the default is where it
+# lives on the machine this was written for.
+ROOT="${CELESTE_ROOT:-$HOME/Desktop/messaging-agent}"
 APP="$ROOT/apps/mcp"
 TSX="$APP/node_modules/tsx/dist/cli.mjs"
 DIAG="/tmp/celeste-mcp-diag.log"

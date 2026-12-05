@@ -113,10 +113,17 @@ then quit and reopen Claude Desktop:
 {
   "mcpServers": {
     "celeste": {
-      "command": "/Users/hunterzhang/.local/bin/celeste-mcp"
+      "command": "/Users/YOUR-NAME/.local/bin/celeste-mcp"
     }
   }
 }
+```
+
+Claude Desktop does not expand `~`, so that path has to be written out in
+full. This prints the line to paste:
+
+```bash
+printf '"command": "%s/.local/bin/celeste-mcp"\n' "$HOME"
 ```
 
 If the file already has an `mcpServers` block, add the `"celeste"` key to it
@@ -149,6 +156,9 @@ Install it, or reinstall it after a change, with:
 cp scripts/celeste-mcp/outside-desktop.sh ~/.local/bin/celeste-mcp
 chmod +x ~/.local/bin/celeste-mcp
 ```
+
+It looks for the repository at `~/Desktop/messaging-agent`. Anywhere else,
+set `CELESTE_ROOT` in the connector's entry in that config file.
 
 ## When it does not appear
 
