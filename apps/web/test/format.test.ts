@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { relativeTime } from "../lib/format";
-import { channelGlyph, cleanSnippet, invalidAddresses, sendBlockFor } from "../lib/format";
+import { channelGlyph, cleanSnippet, draftAuthor, invalidAddresses, sendBlockFor } from "../lib/format";
 
 describe("relativeTime", () => {
   const now = Date.UTC(2026, 8, 9, 18, 0, 0);
@@ -30,6 +30,9 @@ describe("sendBlockFor", () => {
     // A text goes to a phone number, which is no mail address.
     expect(sendBlockFor("hi", ["+14155550122"], [], "text")).toBeUndefined();
     expect(sendBlockFor("hi", [], [], "text")).toBe("Needs someone in To.");
+    // A blind copy is checked like the rest (2026-11-09), and only on mail.
+    expect(sendBlockFor("hi", ["a@b.co"], [], "mail", ["bad"])).toBe("Not an address: bad");
+    expect(sendBlockFor("hi", ["a@b.co"], [], "mail", ["dan@b.co"])).toBeUndefined();
   });
 });
 
@@ -47,5 +50,27 @@ describe("channelGlyph", () => {
     expect(channelGlyph("whatsapp")).toBe("whatsapp");
     expect(channelGlyph("imap")).toBe("mail");
     expect(channelGlyph("outlook")).toBe("mail");
+  });
+});
+
+describe("draftAuthor", () => {
+  it("does not put Celeste's mark on a reply Claude Desktop wrote", () => {
+    expect(draftAuthor({ model: "claude-desktop", mode: "reply" })).toEqual({ celeste: false, text: "Claude Desktop draft" });
+    // Whatever the mode, the author is the desktop and the card must say so.
+    expect(draftAuthor({ model: "claude-desktop", mode: "follow-up" })).toEqual({ celeste: false, text: "Claude Desktop draft" });
+    expect(draftAuthor({ model: "claude-desktop", mode: "reply" }, "text")).toEqual({ celeste: false, text: "Claude Desktop draft" });
+  });
+
+  it("keeps calling the operator's own composed mail theirs", () => {
+    expect(draftAuthor({ model: "operator", mode: "new" })).toEqual({ celeste: false, text: "Your email" });
+  });
+
+  it("still marks everything Celeste wrote", () => {
+    expect(draftAuthor({ model: "claude-opus-5", mode: "reply" })).toEqual({ celeste: true, suffix: "draft" });
+    expect(draftAuthor({ model: "claude-opus-5", mode: "follow-up" })).toEqual({ celeste: true, suffix: "follow-up" });
+    expect(draftAuthor({ model: "claude-opus-5", mode: "new" })).toEqual({ celeste: true, suffix: "email" });
+    expect(draftAuthor({ model: "claude-opus-5", mode: "reply" }, "text")).toEqual({ celeste: true, suffix: "text" });
+    // A reply Celeste wrote on a thread the operator started is still hers.
+    expect(draftAuthor({ model: "operator", mode: "reply" })).toEqual({ celeste: true, suffix: "draft" });
   });
 });

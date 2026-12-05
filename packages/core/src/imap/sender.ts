@@ -15,12 +15,13 @@ export function imapSender(smtp: SmtpClient): MailSender {
      * under something the recipient never wrote.
      */
     async sendNew(p) {
-      validateRecipients(p.to, p.cc);
+      validateRecipients(p.to, p.cc, p.bcc ?? []);
       const attachments = (p.attachments ?? []).map((a) => ({ filename: a.filename, content: a.bytes, contentType: a.mimeType }));
       const sent = await smtp.send({
         from: p.from,
         to: p.to,
         cc: p.cc,
+        ...(p.bcc && p.bcc.length > 0 ? { bcc: p.bcc } : {}),
         subject: p.subject,
         text: p.body,
         ...(p.html ? { html: p.html } : {}),
@@ -32,12 +33,13 @@ export function imapSender(smtp: SmtpClient): MailSender {
     },
 
     async sendReply(p) {
-      validateRecipients(p.to, p.cc);
+      validateRecipients(p.to, p.cc, p.bcc ?? []);
       const attachments = (p.attachments ?? []).map((a) => ({ filename: a.filename, content: a.bytes, contentType: a.mimeType }));
       const sent = await smtp.send({
         from: p.from,
         to: p.to,
         cc: p.cc,
+        ...(p.bcc && p.bcc.length > 0 ? { bcc: p.bcc } : {}),
         subject: p.subject,
         text: p.body,
         ...(p.html ? { html: p.html } : {}),

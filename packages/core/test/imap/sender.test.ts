@@ -31,6 +31,34 @@ describe("imapSender", () => {
     });
   });
 
+  it("passes blind copies to nodemailer, which keeps them out of the headers", async () => {
+    // nodemailer puts bcc in the SMTP envelope and writes no Bcc header, so
+    // handing it the list is exactly what makes the copies blind. Asserted on
+    // the reply path and the compose path, since each builds its own message.
+    const smtp = new FakeSmtpClient();
+
+    await imapSender(smtp).sendReply({ ...reply, bcc: ["dan@x.com"] });
+    await imapSender(smtp).sendNew({ from: "me@example.com", to: ["bob@x.com"], cc: [], bcc: ["dan@x.com"], subject: "Hi", body: "Hello." });
+
+    expect(smtp.sent[0]?.bcc).toEqual(["dan@x.com"]);
+    expect(smtp.sent[1]?.bcc).toEqual(["dan@x.com"]);
+  });
+
+  it("leaves bcc off the message entirely when there are no blind copies", async () => {
+    const smtp = new FakeSmtpClient();
+
+    await imapSender(smtp).sendReply({ ...reply, bcc: [] });
+
+    expect(smtp.sent[0]).not.toHaveProperty("bcc");
+  });
+
+  it("refuses a blind copy that cannot be an address, before anything is sent", async () => {
+    const smtp = new FakeSmtpClient();
+
+    await expect(imapSender(smtp).sendReply({ ...reply, bcc: ["not an address"] })).rejects.toThrow(/invalid recipient/);
+    expect(smtp.sent).toHaveLength(0);
+  });
+
   it("leaves the threading headers unset for a message with no parent", async () => {
     const smtp = new FakeSmtpClient();
 

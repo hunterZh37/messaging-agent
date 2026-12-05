@@ -24,8 +24,20 @@ function validateAddress(addr: string): string {
   return addr;
 }
 
-/** Validates every To/Cc address. Shared by every provider's send path so bad addresses are caught before hitting the network, regardless of transport. */
-export function validateRecipients(to: string[], cc: string[]): void {
+/**
+ * Validates every To/Cc/Bcc address. Shared by every provider's send path so
+ * bad addresses are caught before hitting the network, regardless of
+ * transport.
+ *
+ * Bcc is last and optional (2026-11-09) so that every caller written before
+ * blind copies existed still compiles and still means what it meant. It is
+ * checked exactly as closely as the other two: a blind copy is a real
+ * recipient, so a typo there fails the send just as surely, and a newline
+ * there is the oldest way there is to write a header into someone else's
+ * mail.
+ */
+export function validateRecipients(to: string[], cc: string[], bcc: string[] = []): void {
   to.forEach(validateAddress);
   cc.forEach(validateAddress);
+  bcc.forEach(validateAddress);
 }

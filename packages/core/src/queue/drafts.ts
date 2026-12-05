@@ -5,7 +5,8 @@ import { now, type Db } from "../db/client";
 import { accounts, drafts, messages, sorts, threads, type AccountRow, type DraftAttachmentRow, type DraftRow, type MessageRow, type SortRow } from "../db/schema";
 import { replySubject, validateRecipients } from "../connectors/mime";
 import { listDraftAttachments } from "../draft/attachments";
-import { hasMarkup, markupToHtml, stripMarkup } from "../text/markup";
+import { footerHtml, footerName, footerText } from "../connectors/footer";
+import { markupToHtml, stripMarkup } from "../text/markup";
 import { recordAction } from "./actions";
 
 export interface DraftView {
@@ -27,6 +28,16 @@ export interface DraftView {
    * get (spec 8, 2026-09-10).
    */
   replySubject: string;
+  /**
+   * What the footer calls the operator on this account, worked out here for
+   * the same reason `replySubject` is (2026-12-04): the preview has to show
+   * the mail the recipient will open, footer included, and a preview that
+   * computes it separately is a preview that can drift from the send.
+   *
+   * Null on a chat, which carries no footer, and on a mail account that has
+   * never sent anything with a name on it.
+   */
+  signedName: string | null;
 }
 
 function view(db: Db, draft: DraftRow): DraftView | null {
@@ -52,6 +63,8 @@ function view(db: Db, draft: DraftRow): DraftView | null {
     sort,
     attachments: listDraftAttachments(db, draft.id),
     replySubject: replyTo ? replySubject(replyTo.subject) : (draft.subject ?? ""),
+    signedName:
+      account.provider === "imessage" || account.provider === "whatsapp" ? null : footerName(db, account.id),
   };
 }
 
@@ -118,7 +131,7 @@ async function sendNewOrRefuse(sender: Sender, p: Parameters<NonNullable<Sender[
 export async function sendDraft(
   db: Db,
   sender: Sender,
-  p: { draftId: string; finalText: string; to: string[]; cc: string[] },
+  p: { draftId: string; finalText: string; to: string[]; cc: string[]; bcc?: string[] },
   clock: () => number = now,
 ): Promise<{ providerMessageId: string }> {
   const v = getDraftView(db, p.draftId);
@@ -139,7 +152,15 @@ export async function sendDraft(
   // A mail address has a shape; a text goes to a handle Messages already
   // knows (a number or an Apple ID), which the text sender checks itself
   // (first send, 2026-09-11: "invalid recipient: +1903…").
-  if (v.account.provider !== "imessage" && v.account.provider !== "whatsapp") validateRecipients(p.to, p.cc);
+  // Blind copies (operator, 2026-11-09). To and Cc are what the card holds
+  // right now, edits included; bcc is the same, except that leaving it out
+  // means "whatever the draft says" rather than "send to nobody". The
+  // asymmetry is deliberate: a caller that predates blind copies — the text
+  // compose in imessage/compose.ts — must not silently drop one the operator
+  // typed, and the one thing worse than a blind copy nobody wanted is a
+  // blind copy somebody wanted and did not get.
+  const bcc = p.bcc ?? v.draft.bccAddresses;
+  if (v.account.provider !== "imessage" && v.account.provider !== "whatsapp") validateRecipients(p.to, p.cc, bcc);
 
   // Read before the send, not during it: a file that has gone missing off
   // disk stops the send with the draft still pending, rather than putting out
@@ -152,22 +173,32 @@ export async function sendDraft(
   const edited =
     p.finalText !== v.draft.originalText ||
     JSON.stringify(normalizedList(p.to)) !== JSON.stringify(normalizedList(v.draft.toAddresses)) ||
-    JSON.stringify(normalizedList(p.cc)) !== JSON.stringify(normalizedList(v.draft.ccAddresses));
+    JSON.stringify(normalizedList(p.cc)) !== JSON.stringify(normalizedList(v.draft.ccAddresses)) ||
+    JSON.stringify(normalizedList(bcc)) !== JSON.stringify(normalizedList(v.draft.bccAddresses));
 
   // The two halves of what goes out (operator, 2026-09-20). A chat has no
   // HTML to put anywhere, so a marked reply going to Messages or WhatsApp is
   // simply the words: the marks are the operator's note to the renderer, not
   // something anyone should read.
+  //
+  // Mail used to carry an HTML part only when the operator had marked
+  // something up. It always carries one now (2026-12-04), because the footer
+  // link lives there.
   const chat = v.account.provider === "imessage" || v.account.provider === "whatsapp";
-  const marked = !chat && hasMarkup(p.finalText);
 
+  // The footer every mail carries (operator, 2026-12-04). It is added here,
+  // in the one path that sends, so no caller can leave it off — and it is why
+  // mail now always has an HTML part: the link on "Celeste" needs one. A chat
+  // gets nothing; see connectors/footer.ts. The name is the one the preview
+  // already showed, off the same view, so the two cannot disagree.
   try {
     const common = {
       from: v.account.email,
       to: p.to,
       cc: p.cc,
-      body: stripMarkup(p.finalText),
-      ...(marked ? { html: markupToHtml(p.finalText) } : {}),
+      bcc,
+      body: chat ? stripMarkup(p.finalText) : `${stripMarkup(p.finalText)}\n\n${footerText(v.signedName)}`,
+      ...(chat ? {} : { html: `${markupToHtml(p.finalText)}\n${footerHtml(v.signedName)}` }),
       attachments,
     };
     const sent = composed
@@ -181,7 +212,7 @@ export async function sendDraft(
           });
     const t = clock();
     db.update(drafts)
-      .set({ status: "sent", finalText: p.finalText, toAddresses: p.to, ccAddresses: p.cc, sentProviderMessageId: sent.id, updatedAt: t })
+      .set({ status: "sent", finalText: p.finalText, toAddresses: p.to, ccAddresses: p.cc, bccAddresses: bcc, sentProviderMessageId: sent.id, updatedAt: t })
       .where(eq(drafts.id, p.draftId))
       .run();
     recordAction(
@@ -194,9 +225,11 @@ export async function sendDraft(
           originalText: v.draft.originalText,
           originalTo: v.draft.toAddresses,
           originalCc: v.draft.ccAddresses,
+          originalBcc: v.draft.bccAddresses,
           finalText: p.finalText,
           to: p.to,
           cc: p.cc,
+          bcc,
           providerMessageId: sent.id,
         },
       },
@@ -208,7 +241,7 @@ export async function sendDraft(
     const t = clock();
     try {
       db.update(drafts).set({ status: "failed", error: message, finalText: p.finalText, updatedAt: t }).where(eq(drafts.id, p.draftId)).run();
-      recordAction(db, { kind: "send_failed", draftId: p.draftId, ...(v.replyTo ? { messageId: v.replyTo.id } : {}), payload: { error: message, finalText: p.finalText, to: p.to, cc: p.cc } }, () => t);
+      recordAction(db, { kind: "send_failed", draftId: p.draftId, ...(v.replyTo ? { messageId: v.replyTo.id } : {}), payload: { error: message, finalText: p.finalText, to: p.to, cc: p.cc, bcc } }, () => t);
     } catch (bookkeepingError) {
       console.error("sendDraft: failed to record failure:", bookkeepingError);
     }

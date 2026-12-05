@@ -58,7 +58,11 @@ export function imessageSender(source: ImessageSource | null, run: AppleScriptRu
     async sendReply(p) {
       const handle = p.to[0];
       if (!handle) throw new Error("No one to text.");
-      if (p.to.length > 1 || p.cc.length > 0) throw new Error("A text goes to one person.");
+      // A blind copy is refused the same way a Cc is (2026-11-09): Messages
+      // has no such idea, and dropping the names quietly would be worse than
+      // saying so. The card never offers the field on a text, so this is the
+      // belt under the braces.
+      if (p.to.length > 1 || p.cc.length > 0 || (p.bcc ?? []).length > 0) throw new Error("A text goes to one person.");
       if (!isHandle(handle)) throw new Error(`Not a number or an Apple ID: ${handle}`);
       const guidService = p.providerThreadId.split(";")[0] ?? "";
       const service = serviceFor(guidService === "any" || guidService === "" ? "iMessage" : guidService);

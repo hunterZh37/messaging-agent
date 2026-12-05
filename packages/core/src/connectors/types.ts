@@ -127,6 +127,8 @@ export interface MailSender extends Sender {
     from: string;
     to: string[];
     cc: string[];
+    /** Blind copies (2026-11-09). Absent or empty when there are none. */
+    bcc?: string[];
     subject: string;
     body: string;
     html?: string;
@@ -146,6 +148,12 @@ export interface Sender {
     from: string;
     to: string[];
     cc: string[];
+    /**
+     * Blind copies (2026-11-09). Optional, and absent on a channel that has
+     * no such idea: a text goes to one handle, and `imessageSender` refuses
+     * a send that names any rather than quietly dropping the names.
+     */
+    bcc?: string[];
     subject: string;
     body: string;
     /** The same words as HTML, when the operator marked any (see sendReply). */
@@ -160,6 +168,8 @@ export interface Sender {
     from: string;
     to: string[];
     cc: string[];
+    /** Blind copies on a reply (2026-11-09). Absent or empty when there are none. */
+    bcc?: string[];
     subject: string;
     inReplyTo: string | null;
     body: string;

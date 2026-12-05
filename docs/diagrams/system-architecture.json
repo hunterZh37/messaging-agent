@@ -6,7 +6,7 @@
     "quality_profile": "showcase",
     "viewBox": [
       1380,
-      1250
+      1350
     ],
     "views": [
       {
@@ -88,7 +88,7 @@
       "sublabel": "Gmail, Fastmail, any IMAP",
       "pos": [
         40,
-        150
+        250
       ],
       "size": [
         170,
@@ -102,7 +102,7 @@
       "sublabel": "Outlook accounts",
       "pos": [
         40,
-        260
+        360
       ],
       "size": [
         170,
@@ -116,7 +116,7 @@
       "sublabel": "Tailscale app, 100.x",
       "pos": [
         40,
-        1110
+        1210
       ],
       "size": [
         170,
@@ -130,7 +130,7 @@
       "sublabel": "sync, labels, send",
       "pos": [
         330,
-        235
+        335
       ],
       "size": [
         180,
@@ -144,7 +144,7 @@
       "sublabel": "attachments by sha256",
       "pos": [
         330,
-        600
+        700
       ],
       "size": [
         180,
@@ -158,7 +158,7 @@
       "sublabel": "FTS5, sqlite-vec, usage ledger",
       "pos": [
         630,
-        235
+        335
       ],
       "size": [
         170,
@@ -172,7 +172,7 @@
       "sublabel": "qwen3:8b, nomic-embed, tone",
       "pos": [
         600,
-        50
+        150
       ],
       "size": [
         170,
@@ -186,7 +186,7 @@
       "sublabel": "criteria, voice, rules",
       "pos": [
         1170,
-        50
+        150
       ],
       "size": [
         160,
@@ -200,7 +200,7 @@
       "sublabel": "Jev, typed answers",
       "pos": [
         800,
-        20
+        120
       ],
       "size": [
         170,
@@ -214,7 +214,7 @@
       "sublabel": "Jev, or qwen3 + haiku",
       "pos": [
         910,
-        180
+        280
       ],
       "size": [
         180,
@@ -229,7 +229,7 @@
       "sublabel": "replies, follow-ups",
       "pos": [
         910,
-        290
+        390
       ],
       "size": [
         180,
@@ -243,7 +243,7 @@
       "sublabel": "search, list, propose",
       "pos": [
         910,
-        400
+        500
       ],
       "size": [
         180,
@@ -257,7 +257,7 @@
       "sublabel": "propose, file by sorter",
       "pos": [
         910,
-        510
+        610
       ],
       "size": [
         180,
@@ -271,7 +271,7 @@
       "sublabel": "replay mail per model",
       "pos": [
         910,
-        620
+        720
       ],
       "size": [
         180,
@@ -285,7 +285,7 @@
       "sublabel": "haiku \u00b7 sonnet 5",
       "pos": [
         1170,
-        180
+        280
       ],
       "size": [
         160,
@@ -300,7 +300,7 @@
       "sublabel": "RSC pages, server actions",
       "pos": [
         305,
-        720
+        820
       ],
       "size": [
         820,
@@ -314,7 +314,7 @@
       "sublabel": "switcher, project bar",
       "pos": [
         505,
-        860
+        960
       ],
       "size": [
         140,
@@ -328,7 +328,7 @@
       "sublabel": "one row per thread",
       "pos": [
         665,
-        860
+        960
       ],
       "size": [
         140,
@@ -342,7 +342,7 @@
       "sublabel": "bubbles, reply card",
       "pos": [
         825,
-        860
+        960
       ],
       "size": [
         140,
@@ -356,7 +356,7 @@
       "sublabel": "confirm + 6 s cancel",
       "pos": [
         985,
-        860
+        960
       ],
       "size": [
         140,
@@ -371,7 +371,7 @@
       "sublabel": "resizable, citations",
       "pos": [
         1145,
-        860
+        960
       ],
       "size": [
         140,
@@ -385,7 +385,7 @@
       "sublabel": "projects, categories",
       "pos": [
         505,
-        960
+        1060
       ],
       "size": [
         140,
@@ -399,7 +399,7 @@
       "sublabel": "connect, models",
       "pos": [
         665,
-        960
+        1060
       ],
       "size": [
         140,
@@ -413,7 +413,7 @@
       "sublabel": "how you message",
       "pos": [
         825,
-        960
+        1060
       ],
       "size": [
         140,
@@ -427,7 +427,7 @@
       "sublabel": "calls, tokens, cost",
       "pos": [
         985,
-        960
+        1060
       ],
       "size": [
         140,
@@ -441,7 +441,7 @@
       "sublabel": "a new conversation",
       "pos": [
         1145,
-        960
+        1060
       ],
       "size": [
         140,
@@ -455,7 +455,7 @@
       "sublabel": "who you deal with",
       "pos": [
         825,
-        1060
+        1160
       ],
       "size": [
         140,
@@ -469,7 +469,7 @@
       "sublabel": "this Mac, read-only",
       "pos": [
         40,
-        370
+        470
       ],
       "size": [
         170,
@@ -483,7 +483,7 @@
       "sublabel": "this Mac, read-only",
       "pos": [
         40,
-        520
+        620
       ],
       "size": [
         170,
@@ -497,7 +497,7 @@
       "sublabel": "file change \u2192 sync, in the app server",
       "pos": [
         310,
-        400
+        500
       ],
       "size": [
         220,
@@ -511,7 +511,7 @@
       "sublabel": "fetch every 2 min, in the app server",
       "pos": [
         315,
-        100
+        200
       ],
       "size": [
         210,
@@ -525,7 +525,7 @@
       "sublabel": "embeds via Ollama",
       "pos": [
         565,
-        140
+        240
       ],
       "size": [
         110,
@@ -539,7 +539,7 @@
       "sublabel": "Apple / Google Web Push",
       "pos": [
         40,
-        860
+        960
       ],
       "size": [
         170,
@@ -553,7 +553,7 @@
       "sublabel": "Mac passes, phone unlocks",
       "pos": [
         300,
-        860
+        960
       ],
       "size": [
         150,
@@ -567,7 +567,7 @@
       "sublabel": "HTTPS 443 \u2192 :3100",
       "pos": [
         340,
-        1110
+        1210
       ],
       "size": [
         150,
@@ -582,7 +582,7 @@
       "sublabel": "keys, NAT traversal, DERP",
       "pos": [
         620,
-        1110
+        1210
       ],
       "size": [
         170,
@@ -596,7 +596,35 @@
       "sublabel": "MCP server, links back",
       "pos": [
         1170,
-        1060
+        1160
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "desktop",
+      "type": "external",
+      "label": "Claude Desktop",
+      "sublabel": "spawns the MCP server",
+      "pos": [
+        40,
+        20
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "MCP server",
+      "sublabel": "stdio, no port, 6 tools",
+      "pos": [
+        340,
+        20
       ],
       "size": [
         190,
@@ -674,16 +702,16 @@
       "via": [
         [
           245,
-          182
+          282
         ],
         [
           245,
-          267
+          367
         ]
       ],
       "labelAt": [
         125,
-        237
+        337
       ]
     },
     {
@@ -694,18 +722,18 @@
       "variant": "dashed",
       "labelAt": [
         125,
-        343
+        443
       ],
       "fromSide": "right",
       "toSide": "left",
       "via": [
         [
           245,
-          292
+          392
         ],
         [
           245,
-          267
+          367
         ]
       ]
     },
@@ -717,7 +745,7 @@
       "variant": "emphasis",
       "labelAt": [
         570,
-        222
+        322
       ]
     },
     {
@@ -729,16 +757,16 @@
       "toSide": "right",
       "labelAt": [
         420,
-        578
+        678
       ],
       "via": [
         [
           545,
-          267
+          367
         ],
         [
           545,
-          632
+          732
         ]
       ]
     },
@@ -752,7 +780,7 @@
       "toSide": "left",
       "labelAt": [
         830,
-        214
+        314
       ]
     },
     {
@@ -785,7 +813,7 @@
       "toSide": "left",
       "labelAt": [
         855,
-        690
+        790
       ]
     },
     {
@@ -798,7 +826,7 @@
       "toSide": "bottom",
       "labelAt": [
         940,
-        135
+        235
       ]
     },
     {
@@ -810,7 +838,7 @@
       "toSide": "top",
       "labelAt": [
         1120,
-        128
+        228
       ]
     },
     {
@@ -823,7 +851,7 @@
       "toSide": "left",
       "labelAt": [
         1135,
-        240
+        340
       ]
     },
     {
@@ -857,7 +885,7 @@
       "toSide": "bottom",
       "labelAt": [
         1290,
-        147
+        247
       ]
     },
     {
@@ -869,7 +897,7 @@
       "toSide": "top",
       "labelAt": [
         740,
-        520
+        620
       ]
     },
     {
@@ -882,16 +910,16 @@
       "toSide": "top",
       "labelAt": [
         480,
-        700
+        800
       ],
       "via": [
         [
           420,
-          700
+          800
         ],
         [
           715,
-          700
+          800
         ]
       ]
     },
@@ -906,20 +934,20 @@
       "via": [
         [
           715,
-          710
+          810
         ],
         [
           570,
-          710
+          810
         ],
         [
           570,
-          267
+          367
         ]
       ],
       "labelAt": [
         570,
-        684
+        784
       ]
     },
     {
@@ -996,18 +1024,18 @@
       "variant": "dashed",
       "labelAt": [
         125,
-        451
+        551
       ],
       "fromSide": "right",
       "toSide": "left",
       "via": [
         [
           245,
-          402
+          502
         ],
         [
           245,
-          267
+          367
         ]
       ]
     },
@@ -1019,18 +1047,18 @@
       "variant": "dashed",
       "labelAt": [
         125,
-        601
+        701
       ],
       "fromSide": "right",
       "toSide": "right",
       "via": [
         [
           600,
-          552
+          652
         ],
         [
           600,
-          267
+          367
         ]
       ]
     },
@@ -1045,16 +1073,16 @@
       "via": [
         [
           245,
-          402
+          502
         ],
         [
           245,
-          432
+          532
         ]
       ],
       "labelAt": [
         125,
-        471
+        571
       ]
     },
     {
@@ -1068,16 +1096,16 @@
       "via": [
         [
           245,
-          552
+          652
         ],
         [
           245,
-          432
+          532
         ]
       ],
       "labelAt": [
         125,
-        621
+        721
       ]
     },
     {
@@ -1097,7 +1125,7 @@
       "toSide": "top",
       "labelAt": [
         420,
-        200
+        300
       ]
     },
     {
@@ -1110,15 +1138,15 @@
       "via": [
         [
           375,
-          820
+          920
         ],
         [
           285,
-          820
+          920
         ],
         [
           285,
-          748
+          848
         ]
       ]
     },
@@ -1133,16 +1161,16 @@
       "via": [
         [
           255,
-          748
+          848
         ],
         [
           255,
-          892
+          992
         ]
       ],
       "labelAt": [
         140,
-        840
+        940
       ]
     },
     {
@@ -1155,7 +1183,7 @@
       "toSide": "top",
       "labelAt": [
         125,
-        1017
+        1117
       ]
     },
     {
@@ -1178,16 +1206,16 @@
       "via": [
         [
           125,
-          1212
+          1312
         ],
         [
           705,
-          1212
+          1312
         ]
       ],
       "labelAt": [
         415,
-        1212
+        1312
       ]
     },
     {
@@ -1217,7 +1245,7 @@
       "toSide": "left",
       "labelAt": [
         930,
-        112
+        212
       ]
     },
     {
@@ -1254,16 +1282,16 @@
       "via": [
         [
           715,
-          220
+          320
         ],
         [
           620,
-          220
+          320
         ]
       ],
       "labelAt": [
         690,
-        222
+        322
       ]
     },
     {
@@ -1277,16 +1305,50 @@
       "via": [
         [
           620,
-          125
+          225
         ],
         [
           685,
-          125
+          225
         ]
       ],
       "labelAt": [
         650,
-        125
+        225
+      ]
+    },
+    {
+      "id": "desktop-mcp",
+      "from": "desktop",
+      "to": "mcp",
+      "label": "JSON-RPC on stdio",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelAt": [
+        290,
+        40
+      ]
+    },
+    {
+      "id": "mcp-send",
+      "from": "mcp",
+      "to": "connectors",
+      "label": "send, only after confirm",
+      "fromSide": "left",
+      "toSide": "left",
+      "via": [
+        [
+          300,
+          52
+        ],
+        [
+          300,
+          367
+        ]
+      ],
+      "labelAt": [
+        330,
+        460
       ]
     }
   ],
@@ -1351,7 +1413,8 @@
         "A dropped file sits on the draft until Send; nothing reaches a provider before the click",
         "Confirm dialog, then 6-second cancel",
         "Delete goes through the same gate as Send; mail moves to the provider's Trash, never destroyed",
-        "Labels are the only unattended write"
+        "Labels are the only unattended write",
+        "Every mail carries a footer saying a human reviewed it and an agent sent it, with a link to Celeste (2026-12-04); the preview and the MCP prepare step show it, so what is approved is what goes"
       ]
     },
     {
@@ -1372,6 +1435,19 @@
         "tailscale serve terminates HTTPS on the Mac's MagicDNS name (<mac>.<tailnet>.ts.net, Let's Encrypt cert from Tailscale) and proxies to 127.0.0.1:3100; no port is open to the internet",
         "The proxy adds Tailscale-User headers, which is how the lock tells a phone from this Mac's own browser; the phone types CELESTE_PASSCODE once for a 30-day session",
         "Added to the home screen as an app; Web Push notices for what lands in Reply, one per thread, a flood as one line"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Claude Desktop over MCP (2026-12-04)",
+      "items": [
+        "Why: \"claude desktop has context that celeste doesn\u2019t have\". Celeste knows the mailbox; the desktop knows the work.",
+        "Claude Desktop starts the server itself and talks down a pipe: no port, no token, nothing on the network, so no page is published to the internet.",
+        "Reads the same SQLite file as the always-on server and writes drafts into it (WAL, five-second busy timeout, so the two do not fight); mail leaves through the same connectors the send button uses. No arrow to the store: every route to it crosses an existing one at showcase quality.",
+        "Six tools: search messages, read thread, list drafts, create draft, prepare send, confirm send. Nothing here asks a model anything: the desktop writes the words itself, so a draft from it costs nothing.",
+        "Sending is two tools on purpose: prepare writes the mail out in full and sends nothing, and confirm takes the one-use token that answer carried, so the send can only be what the operator was shown, footer included.",
+        "Mail only: a chat thread or chat draft is refused and names Celeste instead, because a text cannot be pulled back.",
+        "A draft written from the desktop takes its recipients from the conversation, never from an argument, so mail a stranger wrote cannot redirect the reply; it lands pending in the same queue the operator already reads."
       ]
     }
   ]

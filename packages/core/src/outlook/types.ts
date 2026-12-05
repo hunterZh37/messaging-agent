@@ -84,10 +84,11 @@ export interface OutlookClient {
    * so the mail carries no conversation it was never part of. The draft is
    * then updated, attached to and sent exactly like a reply's.
    */
-  createMessage(p: { subject: string; to: string[]; cc: string[] }): Promise<{ draftId: string }>;
+  createMessage(p: { subject: string; to: string[]; cc: string[]; bcc?: string[] }): Promise<{ draftId: string }>;
 
   createReply(messageId: string): Promise<{ draftId: string }>;
-  updateDraft(draftId: string, p: { body: string; html?: string; to: string[]; cc: string[] }): Promise<void>;
+  /** Blind copies (2026-11-09) go on with the rest: Graph keeps them off the copy every other recipient receives. */
+  updateDraft(draftId: string, p: { body: string; html?: string; to: string[]; cc: string[]; bcc?: string[] }): Promise<void>;
   /**
    * One outgoing file onto a draft that has not been sent yet (spec 8,
    * 2026-09-10). Small files go inline as base64; larger ones go through an

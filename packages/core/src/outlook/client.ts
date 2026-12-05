@@ -197,6 +197,7 @@ export function createOutlookClient(getAccessToken: () => Promise<string>): Outl
           subject: p.subject,
           toRecipients: p.to.map((address) => ({ emailAddress: { address } })),
           ccRecipients: p.cc.map((address) => ({ emailAddress: { address } })),
+          bccRecipients: (p.bcc ?? []).map((address) => ({ emailAddress: { address } })),
         }),
       });
       const data = (await requireOk(res)) as { id: string };
@@ -219,6 +220,10 @@ export function createOutlookClient(getAccessToken: () => Promise<string>): Outl
           body: p.html ? { contentType: "html", content: p.html } : { contentType: "text", content: p.body },
           toRecipients: p.to.map((address) => ({ emailAddress: { address } })),
           ccRecipients: p.cc.map((address) => ({ emailAddress: { address } })),
+          // Always sent, empty included: a PATCH that leaves the field out
+          // keeps whatever Graph's draft already held, so clearing a blind
+          // copy has to say so (compare toRecipients, written the same way).
+          bccRecipients: (p.bcc ?? []).map((address) => ({ emailAddress: { address } })),
         }),
       });
       await requireOk(res);

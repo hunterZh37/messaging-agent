@@ -55,6 +55,7 @@ export function describeThreads(db: Db, ids: string[]): ProposedThread[] {
 export function renderContextDraft(draft: ContextDraft): string {
   const head = [`To: ${draft.to.join(", ") || "(nobody)"}`];
   if (draft.cc.length > 0) head.push(`Cc: ${draft.cc.join(", ")}`);
+  if (draft.bcc && draft.bcc.length > 0) head.push(`Bcc: ${draft.bcc.join(", ")}`);
   head.push(`Subject: ${draft.subject || "(no subject)"}`);
   return [`${head.join("\n")}\n\n${draft.text}`, renderDraftAttachments(draft.attachments ?? [])].filter((part) => part !== "").join("\n\n");
 }

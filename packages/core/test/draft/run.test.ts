@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { testDb } from "../helpers/db";
 import { accounts, draftRevisions, drafts, messages, sorts, threads } from "../../src/db/schema";
-import { declined, draftForThread, draftPending, recordDraftRevision, reviseDraft, selectDraftCandidates } from "../../src/draft/run";
+import { declined, draftForThread, draftPending, recordDraftRevision, reviseDraft, selectDraftCandidates, writeThreadDraft } from "../../src/draft/run";
 import type { DraftContext, Drafter } from "../../src/draft/types";
 import { saveAliases } from "../../src/accounts/aliases";
 
@@ -370,5 +370,106 @@ describe("a drafter that sees nothing to answer", () => {
     const r = await draftPending(db, drafter, "voice", { clock: () => NOW });
     expect(r).toEqual({ drafted: 0, failed: 0, declined: 1 });
     expect(db.select().from(drafts).all().map((d) => d.status)).toEqual(["declined"]);
+  });
+});
+
+describe("writeThreadDraft", () => {
+  it("stores the row against the message the drafter read, not whatever arrived since", async () => {
+    const db = testDb();
+    seed(db);
+    // A message lands while the model is writing. Before the fix the draft was
+    // stored against it: wrong mode, wrong recipients, wrong replyToMessageId.
+    const racer: Drafter = {
+      model: "m",
+      revise,
+      async draft() {
+        db.insert(messages)
+          .values({
+            id: "a1:m99",
+            accountId: "a1",
+            providerMessageId: "m99",
+            threadId: "a1:t1",
+            rfcMessageId: null,
+            fromName: null,
+            fromAddress: "stranger@x.com",
+            toAddresses: ["me@example.com"],
+            ccAddresses: [],
+            snippet: null,
+            attachmentNames: [],
+            receivedAt: 1,
+            isFromOperator: false,
+            bodyText: "me too",
+            subject: "A",
+            sentAt: NOW,
+          })
+          .run();
+        return "answering bob";
+      },
+    };
+
+    const r = await draftForThread(db, racer, "voice", "a1:t1", { clock: () => 999 });
+    expect(r).toHaveProperty("draftId");
+    const row = db.select().from(drafts).get();
+    expect(row?.replyToMessageId).toBe("a1:m1");
+    expect(row?.toAddresses).toEqual(["bob@x.com"]);
+    expect(row?.mode).toBe("reply");
+  });
+
+  it("does not flip to a follow-up because the operator's own reply synced in mid-draft", async () => {
+    const db = testDb();
+    seed(db);
+    const racer: Drafter = {
+      model: "m",
+      revise,
+      async draft() {
+        db.insert(messages)
+          .values({
+            id: "a1:m98",
+            accountId: "a1",
+            providerMessageId: "m98",
+            threadId: "a1:t1",
+            rfcMessageId: null,
+            fromName: null,
+            fromAddress: "me@example.com",
+            toAddresses: ["bob@x.com"],
+            ccAddresses: [],
+            snippet: null,
+            attachmentNames: [],
+            receivedAt: 1,
+            isFromOperator: true,
+            bodyText: "already answered",
+            subject: "A",
+            sentAt: NOW,
+          })
+          .run();
+        return "answering bob";
+      },
+    };
+
+    await draftForThread(db, racer, "voice", "a1:t1", { clock: () => 999 });
+    const row = db.select().from(drafts).get();
+    expect(row?.mode).toBe("reply");
+    expect(row?.toAddresses).toEqual(["bob@x.com"]);
+  });
+
+  it("refuses a message that belongs to another thread", () => {
+    const db = testDb();
+    seed(db);
+    const other = db.select().from(messages).where(eq(messages.id, "a1:m2")).get()!;
+    const r = writeThreadDraft(db, "a1:t1", "x", { model: "m", replyTo: other });
+    expect(r).toEqual({ error: "message a1:m2 is not in thread a1:t1" });
+  });
+
+  it("writes a pending reply with the thread's recipients and no model call", () => {
+    const db = testDb();
+    seed(db);
+    const r = writeThreadDraft(db, "a1:t1", "On it.", { model: "claude-desktop", clock: () => 555 });
+    expect(r).toEqual({ draftId: expect.any(String) });
+    const row = db.select().from(drafts).get();
+    expect(row?.status).toBe("pending");
+    expect(row?.mode).toBe("reply");
+    expect(row?.model).toBe("claude-desktop");
+    expect(row?.toAddresses).toEqual(["bob@x.com"]);
+    expect(row?.createdAt).toBe(555);
   });
 });

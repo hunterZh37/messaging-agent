@@ -297,6 +297,13 @@ export async function askDraftAction(threadIds: string[], instruction?: string):
 export async function askComposeAction(p: {
   to: string[];
   cc?: string[];
+  /**
+   * Blind copies (2026-11-09), only when the operator asked for one in so
+   * many words. It lands on a draft in the queue like everything else here:
+   * the card shows the names and the confirm dialog shows them again, so a
+   * blind copy Celeste misread is caught twice before it goes.
+   */
+  bcc?: string[];
   subject: string;
   instruction?: string;
 }): Promise<{ draftIds: string[]; failed: number; error?: string } | StepError> {
@@ -329,6 +336,7 @@ export async function askComposeAction(p: {
       accountId: account.id,
       to: p.to,
       ...(p.cc ? { cc: p.cc } : {}),
+      ...(p.bcc ? { bcc: p.bcc } : {}),
       subject: p.subject,
       text,
       model: cfg.models.drafter.model,

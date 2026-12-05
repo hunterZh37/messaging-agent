@@ -35,6 +35,8 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
   const [accountId, setAccountId] = useState(accounts.length === 1 ? accounts[0]!.id : "");
   const [to, setTo] = useState("");
   const [cc, setCc] = useState("");
+  // Blind copies (operator, 2026-11-09): a field of its own, beside Cc.
+  const [bcc, setBcc] = useState("");
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
   const [instruction, setInstruction] = useState("");
@@ -88,7 +90,8 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
 
   const toList = parseAddressList(to);
   const ccList = parseAddressList(cc);
-  const addBlock = composeBlockFor({ accountId, to: toList, cc: ccList, subject });
+  const bccList = parseAddressList(bcc);
+  const addBlock = composeBlockFor({ accountId, to: toList, cc: ccList, bcc: bccList, subject });
   const celesteBlock = celesteBlockFor(instruction);
 
   function draftWithCeleste() {
@@ -156,7 +159,7 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
     setAddError(undefined);
     setAddPending(true);
     setFirstContact(null);
-    void composeDraftAction({ accountId, to: toList, cc: ccList, subject, text, ...(model ? { model } : {}) })
+    void composeDraftAction({ accountId, to: toList, cc: ccList, bcc: bccList, subject, text, ...(model ? { model } : {}) })
       .then(async (r) => {
         if (!r.ok) {
           setAddPending(false);
@@ -175,7 +178,9 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
         setReady(withFiles ?? r.view);
         // Who has never had mail from this account, for the warning on the
         // card. Send waits for this answer (spec 2026-09-22).
-        void firstContactAction(accountId, [...toList, ...ccList])
+        // Blind copies included: writing to a stranger for the first time is
+        // worth saying whether or not the other recipients can see them.
+        void firstContactAction(accountId, [...toList, ...ccList, ...bccList])
           .then((list) => setFirstContact(list))
           .catch(() => setFirstContact("unknown"));
       })
@@ -188,12 +193,13 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
   /** The button on the card: out through the same gate as every other send. */
   function sendItNow() {
     if (!ready) return;
-    gate.send({ draftId: ready.draft.id, finalText: text, to: toList, cc: ccList, endsAt: Date.now() + SEND_DELAY_MS, item: ready });
+    gate.send({ draftId: ready.draft.id, finalText: text, to: toList, cc: ccList, bcc: bccList, endsAt: Date.now() + SEND_DELAY_MS, item: ready });
     setReady(null);
     setFirstContact(null);
     // An empty composer, and the toast below carrying the six seconds.
     setTo("");
     setCc("");
+    setBcc("");
     setSubject("");
     setText("");
     setFiles([]);
@@ -231,6 +237,15 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
 
       <label htmlFor="compose-cc">Cc</label>
       <RecipientInput id="compose-cc" value={cc} onChange={setCc} accountId={accountId} />
+
+      {/* Bcc stands with the other two rather than behind a link. The
+          operator asked for blind copies (2026-11-09); where the field sits
+          is my call, and reversible. A field you have to go looking for is a
+          field you forget you have, and the autofill that helps with To and
+          Cc helps here for the same reason. No placeholder: the one example
+          address belongs on To, and Cc carries none either. */}
+      <label htmlFor="compose-bcc">Bcc</label>
+      <RecipientInput id="compose-bcc" value={bcc} onChange={setBcc} accountId={accountId} />
 
       <label htmlFor="compose-subject">Subject</label>
       <input id="compose-subject" className="field" value={subject} onChange={(e) => setSubject(e.target.value)} />
@@ -344,6 +359,7 @@ export function ComposeForm({ accounts }: { accounts: ComposeAccount[] }) {
           text={text}
           to={toList}
           cc={ccList}
+          bcc={bccList}
           files={attached}
           firstContact={firstContact}
           onSend={sendItNow}

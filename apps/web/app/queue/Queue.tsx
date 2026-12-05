@@ -113,7 +113,7 @@ export function Queue(props: {
                 setMode={setMode}
                 error={q.errors[current.draft.id]}
                 initialEdit={q.edits[current.draft.id]}
-                onConfirm={(finalText, to, cc) => q.confirmSend(current.draft.id, finalText, to, cc)}
+                onConfirm={(finalText, to, cc, bcc) => q.confirmSend(current.draft.id, finalText, to, cc, bcc)}
                 onSkip={(edit) => q.skip(current.draft.id, edit)}
                 remaining={q.items.length}
               />

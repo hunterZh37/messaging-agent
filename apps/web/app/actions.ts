@@ -31,7 +31,7 @@ import { core } from "@/lib/core";
 
 type Result = { ok: true } | { ok: false; error: string };
 
-export async function sendAction(input: { draftId: string; finalText: string; to: string[]; cc: string[] }): Promise<Result> {
+export async function sendAction(input: { draftId: string; finalText: string; to: string[]; cc: string[]; bcc?: string[] }): Promise<Result> {
   const { cfg, db } = core();
   const v = getDraftView(db, input.draftId);
   if (!v) return { ok: false, error: "Draft not found" };
@@ -189,6 +189,8 @@ export async function composeDraftAction(input: {
   accountId: string;
   to: string[];
   cc: string[];
+  /** Blind copies (operator, 2026-11-09). Nobody on To or Cc is told these exist. */
+  bcc?: string[];
   subject: string;
   text: string;
   model?: string;

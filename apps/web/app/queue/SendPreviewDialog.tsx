@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DraftView } from "@messaging-agent/core";
-import { markupSpans } from "@messaging-agent/core/text";
+import { CELESTE_URL, footerSentence, markupSpans } from "@messaging-agent/core/text";
 import { Dialog } from "../Dialog";
 import { diffLines } from "@/lib/diff";
 import { firstContactLabel } from "@/lib/compose";
@@ -31,6 +31,7 @@ export function SendPreviewDialog({
   text,
   to,
   cc,
+  bcc,
   files,
   firstContact,
   onSend,
@@ -42,6 +43,12 @@ export function SendPreviewDialog({
   text: string;
   to: string[];
   cc: string[];
+  /**
+   * Blind copies (2026-11-09). Shown on their own row, never folded into Cc:
+   * this dialog is the last place a blind copy can be taken back, so who is
+   * on it is said in full rather than counted.
+   */
+  bcc?: string[];
   /** The files already on the draft; anything still uploading is not shown. */
   files: CardFile[];
   /**
@@ -57,7 +64,7 @@ export function SendPreviewDialog({
   onClose: () => void;
 }) {
   const [showChanges, setShowChanges] = useState(false);
-  const header = previewHeader(view, to, cc);
+  const header = previewHeader(view, to, cc, bcc ?? []);
   const edited = text !== view.draft.originalText;
   // A composed message begins a conversation rather than answering one
   // (spec 2026-09-22): the title says so, since there is no reply here to name.
@@ -89,6 +96,17 @@ export function SendPreviewDialog({
             <>
               <dt>Cc</dt>
               <dd>{header.cc}</dd>
+            </>
+          )}
+          {header.bcc !== null && (
+            <>
+              <dt>Bcc</dt>
+              {/* Marked, because this row is the one thing on the preview
+                  that the person opening the mail will not see. */}
+              <dd className="mail-bcc">
+                {header.bcc}
+                <span className="mail-bcc-note">hidden from the others</span>
+              </dd>
             </>
           )}
           <dt>Subject</dt>
@@ -133,6 +151,19 @@ export function SendPreviewDialog({
             ) : (
               <PlainBody key={i} text={span.text} />
             ),
+          )}
+          {/* The line the send adds (operator, 2026-12-04). It is on this
+              screen because this screen's whole job is showing the mail the
+              other person opens, and that mail has a footer on it. A text
+              has none, so it is left out there. */}
+          {channel !== "text" && (
+            <p className="mail-footer">
+              {footerSentence(view.signedName).replace(" Celeste.", " ")}
+              <a href={CELESTE_URL} target="_blank" rel="noreferrer noopener">
+                Celeste
+              </a>
+              .
+            </p>
           )}
         </div>
 

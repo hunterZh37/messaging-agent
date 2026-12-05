@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { now, type Db } from "../db/client";
-import { draftRevisions, drafts, messages, sorts, threads, type MessageRow } from "../db/schema";
+import { accounts, draftRevisions, drafts, messages, sorts, threads, type MessageRow } from "../db/schema";
 import { operatorAddresses } from "../accounts/aliases";
 import { buildDraftContext, computeRecipients } from "./context";
 import type { Drafter } from "./types";
@@ -101,6 +101,85 @@ export async function draftPending(
 }
 
 /**
+ * Puts a reply into the queue for one thread, with the recipients the thread
+ * implies. The words are already written, so nothing here asks a model for
+ * anything and nothing here costs money.
+ *
+ * It exists because the MCP server has to write a draft without drafting one
+ * (operator, 2026-12-04: Claude Desktop holds the context and Celeste holds
+ * the mailbox). `draftForThread` is this function plus the drafter that
+ * writes the words, so both reach the queue the same way: same mode, same
+ * recipients, same row.
+ *
+ * `replyTo` is the message the words answer, and a caller that already has
+ * one must pass it (review, 2026-12-04). A model takes seconds to write a
+ * reply and the sync keeps running underneath it: reading the thread's last
+ * message again afterwards can pick up one that arrived in between, and then
+ * the row says it answers a message the drafter never read, addressed to
+ * whoever that one was from.
+ */
+export function writeThreadDraft(
+  db: Db,
+  threadId: string,
+  text: string,
+  opts: { model: string; status?: "pending" | "declined"; clock?: () => number; replyTo?: MessageRow },
+): { draftId: string } | { error: string } {
+  const clock = opts.clock ?? now;
+  const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+  if (!thread) return { error: `thread not found: ${threadId}` };
+
+  const latest =
+    opts.replyTo ?? db.select().from(messages).where(eq(messages.threadId, threadId)).orderBy(desc(messages.sentAt)).limit(1).get();
+  if (!latest) return { error: "This thread has no messages." };
+  if (latest.threadId !== threadId) return { error: `message ${latest.id} is not in thread ${threadId}` };
+
+  const account = db.select({ email: accounts.email }).from(accounts).where(eq(accounts.id, latest.accountId)).get();
+  if (!account) return { error: `account not found: ${latest.accountId}` };
+
+  const mode = latest.isFromOperator ? "follow-up" : "reply";
+  // A follow-up goes to the people the operator wrote to. If that message was
+  // addressed to nobody but themselves, whoever wrote to them last is who the
+  // thread is with.
+  const lastInbound =
+    mode === "follow-up"
+      ? db
+          .select({ from: messages.fromAddress })
+          .from(messages)
+          .where(and(eq(messages.threadId, threadId), eq(messages.isFromOperator, false)))
+          .orderBy(desc(messages.sentAt))
+          .limit(1)
+          .get()?.from
+      : undefined;
+  const { to, cc } = computeRecipients(latest, account.email.toLowerCase(), {
+    mode,
+    operators: operatorAddresses(db),
+    ...(lastInbound ? { fallbackTo: lastInbound } : {}),
+  });
+
+  const t = clock();
+  const id = randomUUID();
+  db.insert(drafts)
+    .values({
+      id,
+      threadId,
+      replyToMessageId: latest.id,
+      originalText: text,
+      finalText: null,
+      toAddresses: to,
+      ccAddresses: cc,
+      status: opts.status ?? "pending",
+      mode,
+      model: opts.model,
+      sentProviderMessageId: null,
+      error: null,
+      createdAt: t,
+      updatedAt: t,
+    })
+    .run();
+  return { draftId: id };
+}
+
+/**
  * Drafts for one thread on demand, from the Thread view's button. Unlike
  * `draftPending`, it ignores the sorter's important and needs_reply flags
  * entirely — the operator asked for this directly. A thread whose last
@@ -132,45 +211,17 @@ export async function draftForThread(
   // The drafter saw nothing to answer. The reason is kept as a declined row
   // and handed back, so the page can say so and offer to draft anyway.
   const reason = opts.force || instruction ? null : declined(text);
-  // A follow-up goes to the people the operator wrote to. If that message was
-  // addressed to nobody but themselves, whoever wrote to them last is who the
-  // thread is with.
-  const lastInbound =
-    mode === "follow-up"
-      ? db
-          .select({ from: messages.fromAddress })
-          .from(messages)
-          .where(and(eq(messages.threadId, threadId), eq(messages.isFromOperator, false)))
-          .orderBy(desc(messages.sentAt))
-          .limit(1)
-          .get()?.from
-      : undefined;
-  const { to, cc } = computeRecipients(ctx.replyTo, ctx.operatorEmail, {
-    mode,
-    operators: operatorAddresses(db),
-    ...(lastInbound ? { fallbackTo: lastInbound } : {}),
+  const written = writeThreadDraft(db, threadId, reason ?? text, {
+    model: drafter.model,
+    status: reason ? "declined" : "pending",
+    clock,
+    // The message the drafter actually read. Re-reading the thread here would
+    // let one that arrived during the model call take its place (review,
+    // 2026-12-04).
+    replyTo: latest,
   });
-  const t = clock();
-  const id = randomUUID();
-  db.insert(drafts)
-    .values({
-      id,
-      threadId,
-      replyToMessageId: latest.id,
-      originalText: reason ?? text,
-      finalText: null,
-      toAddresses: to,
-      ccAddresses: cc,
-      status: reason ? "declined" : "pending",
-      mode,
-      model: drafter.model,
-      sentProviderMessageId: null,
-      error: null,
-      createdAt: t,
-      updatedAt: t,
-    })
-    .run();
-  return reason ? { declined: reason } : { draftId: id };
+  if ("error" in written) return written;
+  return reason ? { declined: reason } : { draftId: written.draftId };
 }
 
 /**

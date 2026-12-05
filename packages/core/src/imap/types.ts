@@ -85,6 +85,8 @@ export interface SmtpClient {
     from: string;
     to: string[];
     cc: string[];
+    /** Blind copies (2026-11-09). nodemailer writes no Bcc header; the envelope carries them. */
+    bcc?: string[];
     subject: string;
     text: string;
     /** The HTML half of a multipart reply, absent when the draft is plain (operator, 2026-09-20). */

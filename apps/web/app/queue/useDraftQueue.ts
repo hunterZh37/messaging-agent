@@ -21,13 +21,13 @@ export interface DraftQueue {
   /** The cards still waiting, in the server's order, oldest first. */
   items: DraftView[];
   errors: Record<string, string>;
-  edits: Record<string, { text: string; to: string[]; cc: string[] }>;
+  edits: Record<string, { text: string; to: string[]; cc: string[]; bcc?: string[] }>;
   mode: CardMode;
   setMode: (m: CardMode) => void;
   /** The gate is passed: the card leaves and the six seconds start. */
-  confirmSend: (draftId: string, finalText: string, to: string[], cc: string[]) => void;
+  confirmSend: (draftId: string, finalText: string, to: string[], cc: string[], bcc?: string[]) => void;
   /** Delete the draft (2026-09-14), keeping what was typed into it for the Undo. */
-  skip: (draftId: string, current?: { text: string; to: string[]; cc: string[] }) => void;
+  skip: (draftId: string, current?: { text: string; to: string[]; cc: string[]; bcc?: string[] }) => void;
 }
 
 export function useDraftQueue(
@@ -56,13 +56,13 @@ export function useDraftQueue(
     dispatch({ type: "server_items", items: serverItems });
   }, [serverItems]);
 
-  function confirmSend(draftId: string, finalText: string, to: string[], cc: string[]) {
+  function confirmSend(draftId: string, finalText: string, to: string[], cc: string[], bcc?: string[]) {
     const item = state.items.find((i) => i.draft.id === draftId);
     if (!item) return;
-    dispatch({ type: "confirm_send", draftId, finalText, to, cc });
+    dispatch({ type: "confirm_send", draftId, finalText, to, cc, ...(bcc ? { bcc } : {}) });
     setMode("view");
     gate.send(
-      { draftId, finalText, to, cc, endsAt: Date.now() + sendDelayFor(item), item },
+      { draftId, finalText, to, cc, ...(bcc ? { bcc } : {}), endsAt: Date.now() + sendDelayFor(item), item },
       {
         onReturn: (p) => {
           dispatch({ type: "returned", item: p.item });
@@ -77,7 +77,7 @@ export function useDraftQueue(
     hooks.current.onLeave?.(draftId);
   }
 
-  function skip(draftId: string, current?: { text: string; to: string[]; cc: string[] }) {
+  function skip(draftId: string, current?: { text: string; to: string[]; cc: string[]; bcc?: string[] }) {
     dispatch({ type: "skipped", draftId });
     setMode("view");
     hooks.current.onLeave?.(draftId);

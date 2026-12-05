@@ -8,6 +8,7 @@ import { FakeSmtpClient } from "../helpers/fakeImap";
 import { accounts, actions, draftAttachments, drafts, messages, sorts, threads } from "../../src/db/schema";
 import { listPendingDrafts, getDraftView, restoreDraft, retireAnsweredDrafts, sendDraft, skipDraft } from "../../src/queue/drafts";
 import { recordAction } from "../../src/queue/actions";
+import { CELESTE_URL } from "../../src/connectors/footer";
 import { imapSender } from "../../src/imap/sender";
 import type { Sender } from "../../src/connectors/types";
 
@@ -171,10 +172,13 @@ describe("sendDraft", () => {
       from: "me@example.com",
       to: ["bob@x.com"],
       subject: "Re: Lunch",
-      text: "Yes, Friday.",
       inReplyTo: "<m2@x>",
       references: "<m2@x>",
     });
+    // The words, then the footer the send adds (operator, 2026-12-04).
+    expect(smtp.sent[0]?.text).toMatch(/^Yes, Friday\.\n\n-- \n/);
+    expect(smtp.sent[0]?.text).toContain("sent by their personal messaging agent, Celeste.");
+    expect(smtp.sent[0]?.text).toContain(CELESTE_URL);
     const d = db.select().from(drafts).where(eq(drafts.id, "d1")).get();
     expect(d).toMatchObject({ status: "sent", finalText: "Yes, Friday.", sentProviderMessageId: "<sent-1@example.com>", updatedAt: 999 });
     const a = db.select().from(actions).all();
@@ -296,16 +300,25 @@ describe("a marked draft on the way out", () => {
     seed(db);
     const smtp = new FakeSmtpClient();
     await sendDraft(db, imapSender(smtp), { draftId: "d1", finalText: "Send the **signed** copy.", to: ["bob@x.com"], cc: [] });
-    expect(smtp.sent[0]?.text).toBe("Send the signed copy.");
-    expect(smtp.sent[0]?.html).toBe("<p>Send the <strong>signed</strong> copy.</p>");
+    expect(smtp.sent[0]?.text).toContain("Send the signed copy.");
+    expect(smtp.sent[0]?.html).toContain("<p>Send the <strong>signed</strong> copy.</p>");
   });
 
-  it("sends no HTML at all when nothing is marked", async () => {
+  /**
+   * Mail used to go out as text alone unless something was marked up. The
+   * footer changed that (operator, 2026-12-04): the link on "Celeste" needs
+   * an HTML part, so every mail has one now. The words themselves are still
+   * one paragraph of plain text when nothing is marked.
+   */
+  it("still sends an HTML part when nothing is marked, because of the footer", async () => {
     const db = testDb();
     seed(db);
     const smtp = new FakeSmtpClient();
     await sendDraft(db, imapSender(smtp), { draftId: "d1", finalText: "Yes, Friday.", to: ["bob@x.com"], cc: [] });
-    expect(smtp.sent[0]?.html).toBeUndefined();
+    const html = smtp.sent[0]?.html ?? "";
+    expect(html).toContain("<p>Yes, Friday.</p>");
+    expect(html).not.toContain("<strong>");
+    expect(html).toContain("github.com/hunterZh37/messaging-agent");
   });
 
   /** The card draws the marks and a revise reads them, so the row keeps them. */
@@ -369,8 +382,9 @@ describe("a composed draft", () => {
         to: ["carol@x.com"],
         cc: [],
         subject: "A new thing",
-        body: "Hi Carol,",
       });
+      // A composed mail carries the footer too; nothing leaves without it.
+      expect((sender.newCalls[0] as { body: string }).body).toMatch(/^Hi Carol,\n\n-- \n/);
 
       const row = db.select().from(drafts).where(eq(drafts.id, "dc1")).get();
       expect(row).toMatchObject({ status: "sent", sentProviderMessageId: "provider-new-1", updatedAt: 500 });
@@ -378,6 +392,70 @@ describe("a composed draft", () => {
       const a = db.select().from(actions).all();
       expect(a).toHaveLength(1);
       expect(a[0]).toMatchObject({ kind: "send", draftId: "dc1", messageId: null });
+    });
+
+    it("hands blind copies to sendNew and stores them on the sent draft", async () => {
+      const db = testDb();
+      seedComposed(db);
+      const sender = spySender();
+
+      await sendDraft(
+        db,
+        sender,
+        { draftId: "dc1", finalText: "Hi Carol,", to: ["carol@x.com"], cc: ["cc@x.com"], bcc: ["dan@x.com"] },
+        () => 500,
+      );
+
+      expect(sender.newCalls[0]).toMatchObject({ to: ["carol@x.com"], cc: ["cc@x.com"], bcc: ["dan@x.com"] });
+      const row = db.select().from(drafts).where(eq(drafts.id, "dc1")).get();
+      expect(row?.bccAddresses).toEqual(["dan@x.com"]);
+    });
+
+    it("records a changed blind copy list as an edit_send", async () => {
+      const db = testDb();
+      seedComposed(db, { bccAddresses: ["dan@x.com"] });
+      const sender = spySender();
+
+      await sendDraft(db, sender, { draftId: "dc1", finalText: "Hi Carol,", to: ["carol@x.com"], cc: [], bcc: ["erin@x.com"] });
+
+      expect(db.select().from(actions).all()[0]).toMatchObject({ kind: "edit_send" });
+    });
+
+    it("falls back to the blind copies on the draft when the caller names none", async () => {
+      // Omitting bcc means "whatever the draft says", not "send to nobody":
+      // a caller written before blind copies existed must not silently drop
+      // one the operator typed (see the note on sendDraft).
+      const db = testDb();
+      seedComposed(db, { bccAddresses: ["dan@x.com"] });
+      const sender = spySender();
+
+      await sendDraft(db, sender, { draftId: "dc1", finalText: "Hi Carol,", to: ["carol@x.com"], cc: [] });
+
+      expect(sender.newCalls[0]).toMatchObject({ bcc: ["dan@x.com"] });
+    });
+
+    it("clears the blind copies when the caller names an empty list", async () => {
+      const db = testDb();
+      seedComposed(db, { bccAddresses: ["dan@x.com"] });
+      const sender = spySender();
+
+      await sendDraft(db, sender, { draftId: "dc1", finalText: "Hi Carol,", to: ["carol@x.com"], cc: [], bcc: [] });
+
+      expect(sender.newCalls[0]).toMatchObject({ bcc: [] });
+      expect(db.select().from(drafts).where(eq(drafts.id, "dc1")).get()?.bccAddresses).toEqual([]);
+    });
+
+    it("refuses a blind copy that cannot be an address, with the draft left pending", async () => {
+      const db = testDb();
+      seedComposed(db);
+      const sender = spySender();
+
+      await expect(
+        sendDraft(db, sender, { draftId: "dc1", finalText: "Hi Carol,", to: ["carol@x.com"], cc: [], bcc: ["not an address"] }),
+      ).rejects.toThrow(/invalid recipient/);
+      expect(sender.newCalls).toHaveLength(0);
+      // Caught before the send is attempted, so the draft is still there to fix.
+      expect(db.select().from(drafts).where(eq(drafts.id, "dc1")).get()?.status).toBe("pending");
     });
 
     it("refuses when the channel cannot start a conversation, and mentions why", async () => {
@@ -485,7 +563,7 @@ describe("sendDraft on a reply (regression guard)", () => {
       from: "me@example.com",
       to: ["bob@x.com"],
       cc: [],
-      body: "Yes, Friday.",
     });
+    expect((sender.replyCalls[0] as { body: string }).body).toMatch(/^Yes, Friday\.\n\n-- \n/);
   });
 });

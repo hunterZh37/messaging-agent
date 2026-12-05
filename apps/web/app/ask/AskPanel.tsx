@@ -267,6 +267,7 @@ function ActionButton({
         const r = await askComposeAction({
           to: action.to ?? [],
           ...(action.cc && action.cc.length > 0 ? { cc: action.cc } : {}),
+          ...(action.bcc && action.bcc.length > 0 ? { bcc: action.bcc } : {}),
           subject: action.subject ?? "",
           ...(action.instruction ? { instruction: action.instruction } : {}),
         });
@@ -886,6 +887,7 @@ export function AskPanel() {
           draftId: lookingAtDraft.draftId,
           to: lookingAtDraft.to,
           cc: lookingAtDraft.cc,
+          ...(lookingAtDraft.bcc && lookingAtDraft.bcc.length > 0 ? { bcc: lookingAtDraft.bcc } : {}),
           subject: lookingAtDraft.subject,
           text: lookingAtDraft.text,
         }
@@ -986,6 +988,7 @@ export function AskPanel() {
     const r = await askComposeAction({
       to: action.to ?? [],
       ...(action.cc && action.cc.length > 0 ? { cc: action.cc } : {}),
+      ...(action.bcc && action.bcc.length > 0 ? { bcc: action.bcc } : {}),
       subject: action.subject ?? "",
       ...(action.instruction ? { instruction: action.instruction } : {}),
     });

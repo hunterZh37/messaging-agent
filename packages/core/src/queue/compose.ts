@@ -17,6 +17,8 @@ export interface ComposeInput {
   accountId: string;
   to: string[];
   cc?: string[];
+  /** Blind copies (operator, 2026-11-09). Nobody on To or Cc is told these exist. */
+  bcc?: string[];
   subject: string;
   text: string;
   /** What wrote it: a model's name, or "operator" when the words are the operator's own. */
@@ -33,8 +35,12 @@ export function composeDraft(db: Db, input: ComposeInput, clock: () => number = 
   }
   const to = input.to.map((a) => a.trim()).filter(Boolean);
   const cc = (input.cc ?? []).map((a) => a.trim()).filter(Boolean);
+  const bcc = (input.bcc ?? []).map((a) => a.trim()).filter(Boolean);
+  // To is still the one that must hold somebody: a mail addressed only
+  // blindly is a shape every provider treats differently, and the composer
+  // asks for a To before it will let Send go anyway.
   if (to.length === 0) throw new Error("at least one To recipient is required");
-  validateRecipients(to, cc);
+  validateRecipients(to, cc, bcc);
   const subject = input.subject.trim();
   if (!subject) throw new Error("a subject is required");
 
@@ -49,6 +55,7 @@ export function composeDraft(db: Db, input: ComposeInput, clock: () => number = 
     finalText: null,
     toAddresses: to,
     ccAddresses: cc,
+    bccAddresses: bcc,
     status: "pending",
     mode: "new",
     model: input.model ?? "operator",

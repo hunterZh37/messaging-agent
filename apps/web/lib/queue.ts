@@ -16,6 +16,12 @@ export interface PendingSend {
   finalText: string;
   to: string[];
   cc: string[];
+  /**
+   * Blind copies (2026-11-09). Optional, the way core's `sendDraft` takes it:
+   * left out it means "whatever the draft says", so a path written before
+   * blind copies existed cannot silently drop one the operator typed.
+   */
+  bcc?: string[];
   endsAt: number;
   item: DraftView;
 }
@@ -23,7 +29,7 @@ export interface PendingSend {
 export interface QueueState {
   items: DraftView[];
   errors: Record<string, string>;
-  edits: Record<string, { text: string; to: string[]; cc: string[] }>;
+  edits: Record<string, { text: string; to: string[]; cc: string[]; bcc?: string[] }>;
   /**
    * Drafts this browser has taken out of the list: skipped, or handed to the
    * send gate. The database still calls them pending for a moment, so without
@@ -34,9 +40,9 @@ export interface QueueState {
 
 export type QueueEvent =
   /** The gate was passed: the card leaves this list and the send gate has it. */
-  | { type: "confirm_send"; draftId: string; finalText: string; to: string[]; cc: string[] }
+  | { type: "confirm_send"; draftId: string; finalText: string; to: string[]; cc: string[]; bcc?: string[] }
   /** Undo inside the window, or a send that never left: the card belongs back. */
-  | { type: "returned"; item: DraftView; edit?: { text: string; to: string[]; cc: string[] } }
+  | { type: "returned"; item: DraftView; edit?: { text: string; to: string[]; cc: string[]; bcc?: string[] } }
   | { type: "send_failed"; draftId: string; message: string; item: DraftView }
   | { type: "skipped"; draftId: string }
   /** The queue as the server has just rendered it, oldest first. */
@@ -69,7 +75,7 @@ export function queueReducer(s: QueueState, e: QueueEvent): QueueState {
         // Kept because a card that comes back — undone, or a send that failed
         // — has to come back with the words the operator sent, not the words
         // Celeste wrote.
-        edits: { ...s.edits, [e.draftId]: { text: e.finalText, to: e.to, cc: e.cc } },
+        edits: { ...s.edits, [e.draftId]: { text: e.finalText, to: e.to, cc: e.cc, ...(e.bcc ? { bcc: e.bcc } : {}) } },
         gone: takenOut(s.gone, e.draftId),
       };
     }

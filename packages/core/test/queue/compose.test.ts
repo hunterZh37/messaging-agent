@@ -38,6 +38,37 @@ describe("composeDraft", () => {
     expect(stored).toMatchObject({ accountId: "a1", subject: "Hello", mode: "new" });
   });
 
+  it("stores blind copies, trimmed and blank-free, beside To and Cc", () => {
+    const db = testDb();
+    seedAccounts(db);
+    const row = composeDraft(db, {
+      accountId: "a1",
+      to: ["bob@x.com"],
+      cc: ["carol@x.com"],
+      bcc: [" dan@x.com ", "", "  ", "erin@x.com"],
+      subject: "Hello",
+      text: "Hi.",
+    });
+    expect(row.bccAddresses).toEqual(["dan@x.com", "erin@x.com"]);
+    const stored = db.select().from(drafts).where(eq(drafts.id, row.id)).get();
+    expect(stored?.bccAddresses).toEqual(["dan@x.com", "erin@x.com"]);
+  });
+
+  it("leaves blind copies empty when none were given", () => {
+    const db = testDb();
+    seedAccounts(db);
+    const row = composeDraft(db, { accountId: "a1", to: ["bob@x.com"], subject: "Hello", text: "Hi." });
+    expect(row.bccAddresses).toEqual([]);
+  });
+
+  it("refuses a blind copy that cannot be an address", () => {
+    const db = testDb();
+    seedAccounts(db);
+    expect(() =>
+      composeDraft(db, { accountId: "a1", to: ["bob@x.com"], bcc: ["not an address"], subject: "Hello", text: "Hi." }),
+    ).toThrow(/invalid recipient/);
+  });
+
   it("carries the model name it was drafted by, when given one", () => {
     const db = testDb();
     seedAccounts(db);

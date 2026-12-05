@@ -177,6 +177,17 @@ describe("createOutlookClient", () => {
       subject: "Let's talk",
       toRecipients: [{ emailAddress: { address: "bob@x.com" } }],
       ccRecipients: [{ emailAddress: { address: "carol@x.com" } }],
+      bccRecipients: [],
+    });
+  });
+
+  it("createMessage: carries blind copies to Graph", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: "draft-1" }));
+    const client = createOutlookClient(getAccessToken);
+    await client.createMessage({ subject: "Let's talk", to: ["bob@x.com"], cc: [], bcc: ["dan@x.com"] });
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      bccRecipients: [{ emailAddress: { address: "dan@x.com" } }],
     });
   });
 
@@ -201,6 +212,18 @@ describe("createOutlookClient", () => {
       body: { contentType: "text", content: "Yes, Friday." },
       toRecipients: [{ emailAddress: { address: "bob@x.com" } }],
       ccRecipients: [{ emailAddress: { address: "carol@x.com" } }],
+      // Always stated, empty included: a PATCH that left the field out would
+      // keep whatever the Graph draft already held.
+      bccRecipients: [],
+    });
+  });
+
+  it("updateDraft: carries blind copies, and clears them when given none", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    const client = createOutlookClient(getAccessToken);
+    await client.updateDraft("draft-1", { body: "Yes.", to: ["bob@x.com"], cc: [], bcc: ["dan@x.com"] });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body as string)).toMatchObject({
+      bccRecipients: [{ emailAddress: { address: "dan@x.com" } }],
     });
   });
 

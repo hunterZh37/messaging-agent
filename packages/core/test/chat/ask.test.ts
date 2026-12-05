@@ -364,6 +364,9 @@ describe("askCeleste", () => {
         threads: [],
         to: ["new@example.com"],
         cc: ["copy@example.com"],
+        // Empty rather than absent, the way cc has always been: the button
+        // carries a blind-copy list whether or not anyone asked for one.
+        bcc: [],
         subject: "The mirrors",
         instruction: "ask when the mirrors can be done, and loop in their colleague",
       },

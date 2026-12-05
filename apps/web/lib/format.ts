@@ -1,3 +1,5 @@
+import { DESKTOP_MODEL, OPERATOR_MODEL } from "@messaging-agent/core/text";
+
 /** Inbox label shown on chips and meta lines: the domain after the @ (operator decision 2026-09-07). */
 export function shortAccount(email: string): string {
   // Messages on this Mac (2026-09-11) is named, not addressed.
@@ -88,11 +90,20 @@ export function invalidAddresses(list: string[]): string[] {
  * with nothing in it. Worded for the card, in the order the operator would
  * fix them.
  */
-export function sendBlockFor(text: string, to: string[], cc: string[], channel: "mail" | "text" = "mail"): string | undefined {
+export function sendBlockFor(
+  text: string,
+  to: string[],
+  cc: string[],
+  channel: "mail" | "text" = "mail",
+  // Last and defaulted (2026-11-09) so that `channel` keeps the position
+  // every existing caller passes it in. A chat never has one; the card does
+  // not offer the field there.
+  bcc: string[] = [],
+): string | undefined {
   // A text goes to a handle Messages already knows, a number or an Apple ID
   // the card does not let the operator change, so only mail is checked for
   // the shape of an address (first send, 2026-09-11: the gate held a text).
-  const bad = channel === "text" ? [] : invalidAddresses([...to, ...cc]);
+  const bad = channel === "text" ? [] : invalidAddresses([...to, ...cc, ...bcc]);
   if (to.length === 0) return "Needs someone in To.";
   if (bad.length > 0) return `Not an address: ${bad.join(", ")}`;
   if (text.trim() === "") return "The reply is empty.";
@@ -102,4 +113,25 @@ export function sendBlockFor(text: string, to: string[], cc: string[], channel: 
 /** A stored snippet, minus the invisible preheader padding senders hide in it (stress loop, 2026-09-11). */
 export function cleanSnippet(text: string | null | undefined): string {
   return (text ?? "").replace(/[\u034F\u00AD\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Who wrote the words on a draft card, as the card has to say it.
+ *
+ * Celeste's mark means Celeste generated it (operator rule, 2026-09-07). Two
+ * things on the queue are not hers: a mail the operator composed themselves
+ * (2026-09-22), and a reply Claude Desktop wrote through the MCP server
+ * (2026-12-04). Both get plain words instead, because the card is the screen
+ * where sends are approved and the author is the thing being approved.
+ */
+export function draftAuthor(
+  draft: { model: string; mode: "reply" | "follow-up" | "new" },
+  channel: "mail" | "text" = "mail",
+): { celeste: false; text: string } | { celeste: true; suffix: string } {
+  if (draft.model === DESKTOP_MODEL) return { celeste: false, text: "Claude Desktop draft" };
+  if (draft.mode === "new" && draft.model === OPERATOR_MODEL) return { celeste: false, text: "Your email" };
+  if (channel === "text") return { celeste: true, suffix: "text" };
+  if (draft.mode === "follow-up") return { celeste: true, suffix: "follow-up" };
+  if (draft.mode === "new") return { celeste: true, suffix: "email" };
+  return { celeste: true, suffix: "draft" };
 }

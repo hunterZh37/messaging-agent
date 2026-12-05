@@ -151,6 +151,7 @@ const TOOLS: ChatToolDef[] = [
         },
         to: { type: "array", items: { type: "string" }, description: "For compose: every address the new mail goes to." },
         cc: { type: "array", items: { type: "string" }, description: "For compose: addresses in copy, if the operator named any." },
+        bcc: { type: "array", items: { type: "string" }, description: "For compose: addresses in blind copy, only if the operator asked for a blind copy or a bcc. Never put someone here who was not asked for blindly." },
         subject: { type: "string", description: "For compose: the subject line of the new mail." },
         note: { type: "string", description: "One short line saying why, shown beside the button." },
       },
@@ -263,7 +264,7 @@ function proposalFrom(db: Db, input: Record<string, unknown>, draftThreadId: str
     const subject = typeof input.subject === "string" ? input.subject.trim() : "";
     if (subject === "") return "compose needs a subject for the new mail.";
     const what = typeof input.instruction === "string" && input.instruction.trim() !== "" ? input.instruction.trim() : undefined;
-    return { kind, threadIds: [], to, cc: list(input.cc), subject, ...(what ? { instruction: what } : {}), ...(note ? { note } : {}) };
+    return { kind, threadIds: [], to, cc: list(input.cc), bcc: list(input.bcc), subject, ...(what ? { instruction: what } : {}), ...(note ? { note } : {}) };
   }
 
   const raw = Array.isArray(input.thread_ids) ? input.thread_ids : input.thread_id !== undefined ? [input.thread_id] : [];

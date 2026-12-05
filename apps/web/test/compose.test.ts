@@ -27,6 +27,17 @@ describe("composeBlockFor", () => {
     expect(composeBlockFor({ ...ok, subject: "  " })).toBe("Needs a subject.");
     expect(composeBlockFor(ok)).toBeUndefined();
   });
+
+  it("holds Send back for an address that cannot be one in Bcc", () => {
+    // Caught on the form, before the six seconds, the same as To and Cc: a
+    // typo in a blind copy fails the whole send once it reaches the provider.
+    expect(composeBlockFor({ ...ok, bcc: ["bad"] })).toBe("Not an address: bad");
+    expect(composeBlockFor({ ...ok, bcc: ["dan@example.com"] })).toBeUndefined();
+  });
+
+  it("does not need a Bcc at all", () => {
+    expect(composeBlockFor({ ...ok, bcc: [] })).toBeUndefined();
+  });
 });
 
 describe("celesteBlockFor", () => {

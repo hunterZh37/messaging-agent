@@ -21,6 +21,7 @@ export * from "./connectors/backfill";
 export * from "./accounts/aliases";
 export * from "./connectors/store";
 export * from "./connectors/index";
+export * from "./connectors/footer";
 export * from "./connectors/mime";
 export * from "./connectors/watch";
 export * from "./connectors/names";

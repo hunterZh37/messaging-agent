@@ -22,10 +22,13 @@ export function parseAddressList(s: string): string[] {
  * message does not: an account to send from, and a subject, since there is
  * no thread to take one from (spec 2026-09-22).
  */
-export function composeBlockFor(opts: { accountId: string; to: string[]; cc: string[]; subject: string }): string | undefined {
+export function composeBlockFor(opts: { accountId: string; to: string[]; cc: string[]; bcc?: string[]; subject: string }): string | undefined {
   if (!opts.accountId) return "Pick an account to send from.";
   if (opts.to.length === 0) return "Needs someone in To.";
-  const bad = invalidAddresses([...opts.to, ...opts.cc]);
+  // Blind copies are checked with the rest (2026-11-09): a typo there fails
+  // the whole send at the provider, and it would fail it after the six
+  // seconds rather than before them.
+  const bad = invalidAddresses([...opts.to, ...opts.cc, ...(opts.bcc ?? [])]);
   if (bad.length > 0) return `Not an address: ${bad.join(", ")}`;
   if (!opts.subject.trim()) return "Needs a subject.";
   return undefined;

@@ -151,7 +151,7 @@ export function SendProvider({ children }: { children: ReactNode }) {
     (p: PendingSend) => {
       inFlight.current = [...inFlight.current, p.draftId];
       dispatch({ type: "dispatched", draftId: p.draftId });
-      void sendAction({ draftId: p.draftId, finalText: p.finalText, to: p.to, cc: p.cc }).then((r) => {
+      void sendAction({ draftId: p.draftId, finalText: p.finalText, to: p.to, cc: p.cc, ...(p.bcc ? { bcc: p.bcc } : {}) }).then((r) => {
         inFlight.current = inFlight.current.filter((id) => id !== p.draftId);
         dispatch({ type: "settled", draftId: p.draftId });
         const said = handlers.current.get(p.draftId);

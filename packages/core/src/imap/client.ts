@@ -180,6 +180,10 @@ export function createSmtpClient(settings: ImapSettings, creds: ImapCredentials)
         from: msg.from,
         to: msg.to,
         cc: msg.cc,
+        // Left off when there are none, so a mail with no blind copies builds
+        // exactly the MIME it always built. nodemailer puts these in the SMTP
+        // envelope and writes no Bcc header, which is what makes them blind.
+        ...(msg.bcc && msg.bcc.length > 0 ? { bcc: msg.bcc } : {}),
         subject: msg.subject,
         text: msg.text,
         // Given both, nodemailer builds multipart/alternative and the reader's

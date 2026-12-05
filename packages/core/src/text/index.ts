@@ -6,3 +6,4 @@
 export * from "./quoted";
 export * from "./markup";
 export * from "./html";
+export * from "./footer";

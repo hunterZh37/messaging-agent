@@ -43,6 +43,13 @@ export interface ContextDraft {
   draftId: string;
   to: string[];
   cc: string[];
+  /**
+   * Blind copies on the open draft (2026-11-09). She is told, because she is
+   * asked to revise mail that may already carry one and a rewrite that
+   * addresses "both of you" needs to know who is really on it. It stays
+   * blind to the recipients, not to the operator's own assistant.
+   */
+  bcc?: string[];
   subject: string;
   text: string;
   /**
@@ -118,6 +125,8 @@ export interface ProposedAction {
    */
   to?: string[];
   cc?: string[];
+  /** Only for `compose`: blind copies, if the operator named any (2026-11-09). */
+  bcc?: string[];
   subject?: string;
   /** Only for `file_to_project`: the project the operator would file them under. */
   projectName?: string;

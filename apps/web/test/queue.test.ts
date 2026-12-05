@@ -49,6 +49,14 @@ describe("queueReducer", () => {
     expect(s.gone).toEqual(["d1"]);
   });
 
+  it("confirm_send keeps the blind copies, so a card that comes back still has them", () => {
+    // A send that fails, or an Undo inside the six seconds, puts the card
+    // back. It has to come back addressed the way the operator addressed it,
+    // blind copies included, or they would quietly vanish on the second try.
+    const s = queueReducer(base(), { type: "confirm_send", draftId: "d1", finalText: "t", to: ["a@x"], cc: [], bcc: ["dan@x"] });
+    expect(s.edits.d1).toEqual({ text: "t", to: ["a@x"], cc: [], bcc: ["dan@x"] });
+  });
+
   it("confirm_send records the edited text and recipients so a card that comes back keeps them", () => {
     const s = queueReducer(base(), { type: "confirm_send", draftId: "d1", finalText: "t2", to: ["a@x"], cc: [] });
     expect(s.edits.d1).toEqual({ text: "t2", to: ["a@x"], cc: [] });

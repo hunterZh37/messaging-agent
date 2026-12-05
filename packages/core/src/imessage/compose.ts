@@ -5,8 +5,11 @@ import { now, type Db } from "../db/client";
 import { accounts, drafts, messages, threads } from "../db/schema";
 import { sendDraft } from "../queue/drafts";
 
-/** The `model` a draft carries when the operator typed it themselves. */
-export const OPERATOR_MODEL = "operator";
+// Who wrote the words on a draft. Both sentinels live in `text/footer.ts`,
+// the half of core a browser may import, because the queue card has to read
+// them (2026-12-04) and the card is a client component.
+import { DESKTOP_MODEL, OPERATOR_MODEL } from "../text/footer";
+export { DESKTOP_MODEL, OPERATOR_MODEL };
 
 /**
  * A text the operator typed into a chat (operator, 2026-09-11: "a place

@@ -590,11 +590,12 @@ export function ContextDraftCard(props: LookingAtDraft) {
   // Joined, because a fresh array every render would re-run this every render.
   const to = props.to.join(",");
   const cc = props.cc.join(",");
+  const bcc = (props.bcc ?? []).join(",");
   // Before the paint, so the panel is on this draft's conversation in the
   // frame the card appears rather than showing the last one for an instant.
   useBeforePaint(() => {
-    setLookingAtDraft({ draftId, threadId, subject, text, apply, attach, reload, to: to ? to.split(",") : [], cc: cc ? cc.split(",") : [] });
-  }, [draftId, threadId, subject, text, apply, attach, reload, to, cc, setLookingAtDraft]);
+    setLookingAtDraft({ draftId, threadId, subject, text, apply, attach, reload, to: to ? to.split(",") : [], cc: cc ? cc.split(",") : [], bcc: bcc ? bcc.split(",") : [] });
+  }, [draftId, threadId, subject, text, apply, attach, reload, to, cc, bcc, setLookingAtDraft]);
   // Letting go is its own effect, keyed to the draft alone. Together with the
   // one above it would run on every keystroke — a goodbye and a hello for each
   // letter typed into the card — and the panel would spend those frames

@@ -348,6 +348,18 @@ export const drafts = sqliteTable("drafts", {
   finalText: text("final_text"),
   toAddresses: text("to_addresses", { mode: "json" }).$type<string[]>().notNull(),
   ccAddresses: text("cc_addresses", { mode: "json" }).$type<string[]>().notNull(),
+  /**
+   * Blind copies (operator, 2026-11-09: "when we draft an email or select
+   * drafts, allow for BCC"). On drafts alone, never on `messages`: a blind
+   * copy is a property of a send, and inbound mail cannot tell you who else
+   * got it — that is the whole point of it.
+   *
+   * Defaulted rather than required, so the two drafters in draft/run.ts
+   * (which never blind-copy anyone: a reply copies who the mail it answers
+   * copied, and nobody is quietly hidden) keep inserting the rows they
+   * always did.
+   */
+  bccAddresses: text("bcc_addresses", { mode: "json" }).$type<string[]>().notNull().default([]),
   // "declined": the drafter said the mail asks nothing (2026-09-11); the
   // reason sits in original_text and the message is not drafted again.
   status: text("status", { enum: ["pending", "sent", "skipped", "failed", "declined"] }).notNull(),

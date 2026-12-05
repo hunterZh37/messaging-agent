@@ -23,6 +23,18 @@ describe("validateRecipients", () => {
     expect(() => validateRecipients(["not an address"], [])).toThrow(/invalid recipient/);
     expect(() => validateRecipients([], ["two@@at.com"])).toThrow(/invalid recipient/);
   });
+
+  it("accepts a plain address in Bcc", () => {
+    expect(() => validateRecipients(["bob@x.com"], [], ["dan@x.com"])).not.toThrow();
+  });
+
+  it("checks Bcc as closely as To and Cc", () => {
+    // A blind copy is still a recipient: a typo there fails the send as
+    // surely as one in To, and a newline there is the classic way a header
+    // is injected into someone else's mail.
+    expect(() => validateRecipients(["bob@x.com"], [], ["not an address"])).toThrow(/invalid recipient/);
+    expect(() => validateRecipients(["bob@x.com"], [], ["dan@x.com\nBcc: evil@x.com"])).toThrow();
+  });
 });
 
 describe("encodeHeaderWord", () => {

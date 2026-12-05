@@ -236,8 +236,23 @@ kbd { font-family: inherit; font-size: 11px; color: var(--muted); border: 1px so
 .mail-head dt { color: var(--muted); font-size: 12px; align-self: baseline; }
 .mail-head dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .mail-head .mail-subject { font-size: 15px; font-weight: 600; }
+/* Bcc (2026-11-09): the one row on the preview that the person opening the
+   mail will not see, so it says so rather than reading like another Cc. */
+.mail-head .mail-bcc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mail-head .mail-bcc-note { color: var(--muted); font-size: 11px; }
 .mail-body { white-space: pre-wrap; line-height: 1.55; margin-bottom: 14px; }
 .mail-body a { color: var(--accent); }
+/* The footer the send puts on every mail (2026-12-04): shown here so the
+   preview is the whole mail, and quiet enough that it reads as a footer. */
+.mail-footer {
+  margin: 20px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+}
 /* What Celeste first wrote, folded away: at this point the question is whether the mail is right. */
 .preview-changes { margin-top: 14px; }
 .preview-actions { justify-content: flex-end; }

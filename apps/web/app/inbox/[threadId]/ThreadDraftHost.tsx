@@ -70,7 +70,7 @@ export function ThreadDraftHost({
             setMode={q.setMode}
             error={q.errors[card.draft.id]}
             initialEdit={q.edits[card.draft.id]}
-            onConfirm={(finalText, to, cc) => q.confirmSend(card.draft.id, finalText, to, cc)}
+            onConfirm={(finalText, to, cc, bcc) => q.confirmSend(card.draft.id, finalText, to, cc, bcc)}
             onSkip={(current) => q.skip(card.draft.id, current)}
             remaining={1}
             showThread={false}

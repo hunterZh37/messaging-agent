@@ -94,7 +94,7 @@ function Card({ view, onLeave, onClose }: { view: DraftView; onLeave: () => void
       setMode={q.setMode}
       error={q.errors[current.draft.id]}
       initialEdit={q.edits[current.draft.id]}
-      onConfirm={(text, to, cc) => q.confirmSend(current.draft.id, text, to, cc)}
+      onConfirm={(text, to, cc, bcc) => q.confirmSend(current.draft.id, text, to, cc, bcc)}
       onSkip={(edit) => q.skip(current.draft.id, edit)}
       remaining={1}
       // A composed mail answers nothing, so there is no thread to show above it.
