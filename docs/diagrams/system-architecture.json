@@ -621,7 +621,7 @@
       "id": "mcp",
       "type": "backend",
       "label": "MCP server",
-      "sublabel": "stdio, no port, 6 tools",
+      "sublabel": "stdio, no port, 8 tools",
       "pos": [
         340,
         20
@@ -1444,10 +1444,11 @@
         "Why: \"claude desktop has context that celeste doesn\u2019t have\". Celeste knows the mailbox; the desktop knows the work.",
         "Claude Desktop starts the server itself and talks down a pipe: no port, no token, nothing on the network, so no page is published to the internet.",
         "Reads the same SQLite file as the always-on server and writes drafts into it (WAL, five-second busy timeout, so the two do not fight); mail leaves through the same connectors the send button uses. No arrow to the store: every route to it crosses an existing one at showcase quality.",
-        "Six tools: search messages, read thread, list drafts, create draft, prepare send, confirm send. Nothing here asks a model anything: the desktop writes the words itself, so a draft from it costs nothing.",
+        "Eight tools: search messages, read thread, list drafts, create draft, compose draft, attach file, prepare send, confirm send. Nothing here asks a model anything: the desktop writes the words itself, so a draft from it costs nothing.",
         "Sending is two tools on purpose: prepare writes the mail out in full and sends nothing, and confirm takes the one-use token that answer carried, so the send can only be what the operator was shown, footer included.",
         "Mail only: a chat thread or chat draft is refused and names Celeste instead, because a text cannot be pulled back.",
-        "A draft written from the desktop takes its recipients from the conversation, never from an argument, so mail a stranger wrote cannot redirect the reply; it lands pending in the same queue the operator already reads."
+        "A reply written from the desktop takes its recipients from the conversation, never from an argument, so mail a stranger wrote cannot redirect it. A new mail has to be addressed, so an address this account has never written to is named in the preview the operator approves.",
+        "A file is read only from Downloads, Desktop or Documents, with every symbolic link followed first and anything hidden refused; the preview lists what the draft carries, with sizes."
       ]
     }
   ]

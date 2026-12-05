@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { now, type Db } from "../db/client";
 import { accounts, drafts, messages, type DraftRow } from "../db/schema";
 import { validateRecipients } from "../connectors/mime";
+import { operatorAddresses } from "../accounts/aliases";
 
 /**
  * A message that begins a conversation (operator, 2026-09-22: a compose button,
@@ -76,11 +77,22 @@ export function composeDraft(db: Db, input: ComposeInput, clock: () => number = 
  * new (spec 2026-09-22). A warning, not a block: the operator may well be
  * writing to someone for the first time on purpose.
  */
+/**
+ * `%` and `_` are legal in a local part, and in a LIKE pattern they are
+ * wildcards. Unescaped, `a_min@corp.test` matched the stored
+ * `admin@corp.test` and the warning stayed silent on exactly the lookalike
+ * address it exists to catch (review, 2026-12-04).
+ */
+function likeLiteral(address: string): string {
+  return address.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function firstContact(db: Db, accountId: string, addresses: string[]): string[] {
   const seen = new Set<string>();
   for (const address of addresses) {
     const a = address.trim().toLowerCase();
     if (!a || seen.has(a)) continue;
+    const pattern = `%"${likeLiteral(a)}"%`;
     const hit = db
       .select({ id: messages.id })
       .from(messages)
@@ -91,8 +103,8 @@ export function firstContact(db: Db, accountId: string, addresses: string[]): st
             sql`lower(${messages.fromAddress}) = ${a}`,
             // To and Cc are JSON arrays of addresses; a substring match on the
             // quoted address is exact enough for a warning and needs no table.
-            sql`lower(${messages.toAddresses}) like ${`%"${a}"%`}`,
-            sql`lower(${messages.ccAddresses}) like ${`%"${a}"%`}`,
+            sql`lower(${messages.toAddresses}) like ${pattern} escape '\\'`,
+            sql`lower(${messages.ccAddresses}) like ${pattern} escape '\\'`,
           ),
         ),
       )
@@ -101,4 +113,44 @@ export function firstContact(db: Db, accountId: string, addresses: string[]): st
     if (!hit) seen.add(a);
   }
   return [...seen];
+}
+
+/**
+ * Addresses the operator has never *written to* from any of their accounts.
+ *
+ * `firstContact` asks a softer question — has this address ever appeared in
+ * this one mailbox — and that was the wrong question for a mail the desktop
+ * composes (review, 2026-12-04). One message from a stranger marks them
+ * known, and a stranger who can send one message is precisely who plants an
+ * instruction in mail `celeste_read_thread` will hand to a model. Outbound is
+ * the stronger signal: the operator chose to write to this person once.
+ *
+ * Across every account, because the operator is one person. Somebody they
+ * write to daily from another inbox is not a stranger, and a warning that
+ * cries wolf is a warning nobody reads.
+ */
+export function neverWrittenTo(db: Db, addresses: string[]): string[] {
+  const mine = operatorAddresses(db);
+  const fresh = new Set<string>();
+  for (const address of addresses) {
+    const a = address.trim().toLowerCase();
+    if (!a || fresh.has(a) || mine.has(a)) continue;
+    const pattern = `%"${likeLiteral(a)}"%`;
+    const hit = db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.isFromOperator, true),
+          or(
+            sql`lower(${messages.toAddresses}) like ${pattern} escape '\\'`,
+            sql`lower(${messages.ccAddresses}) like ${pattern} escape '\\'`,
+          ),
+        ),
+      )
+      .limit(1)
+      .get();
+    if (!hit) fresh.add(a);
+  }
+  return [...fresh];
 }

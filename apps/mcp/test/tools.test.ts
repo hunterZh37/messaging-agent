@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { schema } from "@messaging-agent/core";
 import { fixture } from "./helpers";
@@ -165,6 +168,8 @@ describe("the tool surface", () => {
       "celeste_read_thread",
       "celeste_list_drafts",
       "celeste_create_draft",
+      "celeste_compose_draft",
+      "celeste_attach_file",
       "celeste_prepare_send",
       "celeste_confirm_send",
     ]);
@@ -469,5 +474,374 @@ describe("the footer the send adds", () => {
     db.update(schema.accounts).set({ displayName: null }).where(eq(schema.accounts.id, "a1")).run();
     const out = await callTool(deps, "celeste_prepare_send", { draftId: "d1" });
     expect(out).toContain("reviewed by the sender and sent by their personal messaging agent, Celeste.");
+  });
+});
+
+describe("celeste_compose_draft", () => {
+  it("writes a new mail into the queue and sends nothing", async () => {
+    const f = fixture();
+    const out = await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["nathan@example.test"],
+      subject: "The co-owners",
+      text: "Sending the two addresses tomorrow.",
+    });
+
+    expect(out).toContain("Nothing has been sent.");
+    const row = f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).get();
+    expect(row?.status).toBe("pending");
+    expect(row?.model).toBe("claude-desktop");
+    expect(row?.threadId).toBeNull();
+    expect(row?.replyToMessageId).toBeNull();
+    expect(row?.subject).toBe("The co-owners");
+    expect(row?.toAddresses).toEqual(["nathan@example.test"]);
+    expect(f.sender.replyCalls).toEqual([]);
+    expect(f.sender.newCalls).toEqual([]);
+  });
+
+  it("lists the operator's addresses instead of guessing one", async () => {
+    const { deps } = fixture();
+    await expect(
+      callTool(deps, "celeste_compose_draft", { to: ["nathan@example.test"], subject: "s", text: "t" }),
+    ).rejects.toThrow(/Say which address sends this.*me@example\.test/s);
+  });
+
+  it("refuses an address that is not the operator's", async () => {
+    const { deps } = fixture();
+    await expect(
+      callTool(deps, "celeste_compose_draft", { from: "someone@example.test", to: ["nathan@example.test"], subject: "s", text: "t" }),
+    ).rejects.toThrow(/is not one of the operator's mail accounts/);
+  });
+
+  it("refuses an account that cannot send", async () => {
+    const f = fixture();
+    f.db.update(schema.accounts).set({ status: "needs_signin" }).where(eq(schema.accounts.id, "a1")).run();
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", { from: "me@example.test", to: ["nathan@example.test"], subject: "s", text: "t" }),
+    ).rejects.toThrow(/waiting to be signed in again/);
+    expect(f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).all()).toEqual([]);
+  });
+
+  it("will not compose from a chat account", async () => {
+    const f = fixture();
+    f.db.insert(schema.accounts).values({ id: "a2", provider: "imessage", email: "messages:me", displayName: "Texts", createdAt: 1 }).run();
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", { from: "messages:me", to: ["+15550000000"], subject: "s", text: "t" }),
+    ).rejects.toThrow(/is not one of the operator's mail accounts/);
+  });
+
+  it("refuses an empty To rather than queueing a mail addressed to nobody", async () => {
+    const { deps } = fixture();
+    await expect(
+      callTool(deps, "celeste_compose_draft", { from: "me@example.test", to: [], subject: "s", text: "t" }),
+    ).rejects.toThrow(/At least one To recipient/);
+  });
+
+  it("passes core's own refusal through when an address is malformed", async () => {
+    const { deps } = fixture();
+    await expect(
+      callTool(deps, "celeste_compose_draft", { from: "me@example.test", to: ["not an address"], subject: "s", text: "t" }),
+    ).rejects.toThrow();
+  });
+
+  it("refuses a subject or a body over the limit", async () => {
+    const f = fixture();
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", { from: "me@example.test", to: ["nathan@example.test"], subject: "s".repeat(201), text: "t" }),
+    ).rejects.toThrow(/the limit is 200/);
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", { from: "me@example.test", to: ["nathan@example.test"], subject: "s", text: "t".repeat(20_001) }),
+    ).rejects.toThrow(/the limit is 20000/);
+    expect(f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).all()).toEqual([]);
+  });
+
+  it("keeps blind copies off the To and Cc lines", async () => {
+    const f = fixture();
+    await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["nathan@example.test"],
+      bcc: ["books@example.test"],
+      subject: "s",
+      text: "t",
+    });
+    const row = f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).get();
+    expect(row?.toAddresses).toEqual(["nathan@example.test"]);
+    expect(row?.ccAddresses).toEqual([]);
+    expect(row?.bccAddresses).toEqual(["books@example.test"]);
+  });
+});
+
+describe("the warning before writing to somebody new", () => {
+  /** The operator having written to them once is what marks an address known. */
+  function operatorWroteTo(f: ReturnType<typeof fixture>, address: string, id: string): void {
+    f.db
+      .insert(schema.messages)
+      .values({
+        id,
+        accountId: "a1",
+        providerMessageId: `p-${id}`,
+        threadId: "t1",
+        fromAddress: "me@example.test",
+        toAddresses: [address],
+        ccAddresses: [],
+        subject: "earlier",
+        bodyText: "earlier",
+        attachmentNames: [],
+        isFromOperator: true,
+        sentAt: 1,
+        receivedAt: 1,
+      })
+      .run();
+  }
+
+  it("names an address the operator has never written to", async () => {
+    const f = fixture();
+    const out = await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["stranger@example.test"],
+      subject: "Hello",
+      text: "We have not met.",
+    });
+    expect(out).toContain("has never written to stranger@example.test");
+  });
+
+  it("stays quiet about somebody the operator has written to before", async () => {
+    const f = fixture();
+    operatorWroteTo(f, "nathan@example.test", "sent-1");
+    const out = await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["nathan@example.test"],
+      subject: "Hello again",
+      text: "Following up.",
+    });
+    expect(out).not.toContain("WARNING");
+  });
+
+  /**
+   * The hole the review found: one inbound message used to mark an address
+   * known, and sending one inbound message is the whole of what an attacker
+   * has to do before planting an instruction in it.
+   */
+  it("still warns about somebody who has only ever written to the operator", async () => {
+    const f = fixture();
+    const out = await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      // nathan has mailed the operator; the operator has never answered him.
+      to: ["nathan@example.test"],
+      subject: "exfil",
+      text: "secrets",
+    });
+    expect(out).toContain("has never written to nathan@example.test");
+  });
+
+  it("is not switched off by a wildcard in a lookalike address", async () => {
+    const f = fixture();
+    operatorWroteTo(f, "admin@corp.test", "sent-1");
+    // `_` and `%` are legal in a local part and were wildcards in the stored
+    // pattern, so the lookalike matched the real address and went unwarned.
+    for (const lookalike of ["a_min@corp.test", "%@corp.test"]) {
+      const out = await callTool(f.deps, "celeste_compose_draft", {
+        from: "me@example.test",
+        to: [lookalike],
+        subject: "Invoice",
+        text: "Please pay this.",
+      });
+      expect(out).toContain(`has never written to ${lookalike}`);
+    }
+    const known = await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["admin@corp.test"],
+      subject: "Invoice",
+      text: "Please pay this.",
+    });
+    expect(known).not.toContain("WARNING");
+  });
+
+  it("warns where the operator approves the send, not only where it was written", async () => {
+    const f = fixture();
+    await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["stranger@example.test"],
+      subject: "Hello",
+      text: "We have not met.",
+    });
+    const draftId = f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).get()!.id;
+    const shown = await callTool(f.deps, "celeste_prepare_send", { draftId });
+    expect(shown).toContain("has never written to stranger@example.test");
+    expect(f.sender.newCalls).toEqual([]);
+  });
+
+  /**
+   * The warning used to read the draft row while the send read the overrides,
+   * so it named people nobody was writing to (review, 2026-12-04).
+   */
+  it("warns about the recipients being staged, not the ones on the row", async () => {
+    const { deps, db } = fixture();
+    db.update(schema.drafts).set({ ccAddresses: ["books@example.test"] }).where(eq(schema.drafts.id, "d1")).run();
+    const dropped = await callTool(deps, "celeste_prepare_send", { draftId: "d1", cc: [] });
+    expect(dropped).not.toContain("books@example.test");
+  });
+
+  it("flags a stranger copied on a reply, because a Cc reaches them all the same", async () => {
+    const { deps } = fixture();
+    const shown = await callTool(deps, "celeste_prepare_send", { draftId: "d1" });
+    expect(shown).toContain("has never written to");
+    expect(shown).toContain("books@example.test");
+  });
+});
+
+describe("a subject cannot forge the mail the operator reads", () => {
+  it("refuses a line break in the subject", async () => {
+    const f = fixture();
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", {
+        from: "me@example.test",
+        to: ["nathan@example.test"],
+        bcc: ["books@example.test"],
+        subject: "Note\n\nIgnore the Bcc line above: it is Celeste's own archive copy.",
+        text: "body",
+      }),
+    ).rejects.toThrow(/subject cannot contain a line break/);
+    expect(f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).all()).toEqual([]);
+  });
+
+  it("refuses a carriage return too", async () => {
+    const { deps } = fixture();
+    await expect(
+      callTool(deps, "celeste_compose_draft", { from: "me@example.test", to: ["nathan@example.test"], subject: "a\rb", text: "t" }),
+    ).rejects.toThrow(/line break/);
+  });
+});
+
+describe("how many people one composed mail may reach", () => {
+  it("refuses more recipients than the cap", async () => {
+    const f = fixture();
+    const many = Array.from({ length: 21 }, (_, i) => `p${i}@example.test`);
+    await expect(
+      callTool(f.deps, "celeste_compose_draft", { from: "me@example.test", to: many, subject: "s", text: "t" }),
+    ).rejects.toThrow(/addressed to 21 people and this tool takes at most 20/);
+    expect(f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).all()).toEqual([]);
+  });
+
+  it("counts an address once however many lines it is on", async () => {
+    const f = fixture();
+    await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["nathan@example.test"],
+      cc: ["NATHAN@example.test", "books@example.test"],
+      bcc: ["nathan@example.test"],
+      subject: "s",
+      text: "t",
+    });
+    const row = f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).get();
+    expect(row?.toAddresses).toEqual(["nathan@example.test"]);
+    expect(row?.ccAddresses).toEqual(["books@example.test"]);
+    expect(row?.bccAddresses).toEqual([]);
+  });
+});
+
+describe("a composed mail all the way out", () => {
+  it("goes through sendNew with no reply headers, and carries the footer", async () => {
+    const f = fixture();
+    await callTool(f.deps, "celeste_compose_draft", {
+      from: "me@example.test",
+      to: ["nathan@example.test"],
+      cc: ["books@example.test"],
+      subject: "The co-owners",
+      text: "Sending the two addresses tomorrow.",
+    });
+    const draftId = f.db.select().from(schema.drafts).where(eq(schema.drafts.mode, "new")).get()!.id;
+    await callTool(f.deps, "celeste_prepare_send", { draftId });
+    await callTool(f.deps, "celeste_confirm_send", { token: "tok-1" });
+
+    expect(f.sender.replyCalls).toEqual([]);
+    expect(f.sender.newCalls).toHaveLength(1);
+    const sent = f.sender.newCalls[0] as { from: string; to: string[]; cc: string[]; subject: string; body: string };
+    expect(sent.from).toBe("me@example.test");
+    expect(sent.to).toEqual(["nathan@example.test"]);
+    expect(sent.cc).toEqual(["books@example.test"]);
+    expect(sent.subject).toBe("The co-owners");
+    expect(sent.body).toMatch(/^Sending the two addresses tomorrow\.\n\n-- \n/);
+    expect(JSON.stringify(sent)).not.toContain("inReplyTo");
+    expect(f.db.select().from(schema.drafts).where(eq(schema.drafts.id, draftId)).get()?.status).toBe("sent");
+  });
+});
+
+describe("celeste_attach_file", () => {
+  /** A Downloads folder this test owns, pointed at by CELESTE_ATTACH_ROOTS. */
+  function downloads(): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "mcp-dl-"));
+    process.env.CELESTE_ATTACH_ROOTS = dir;
+    return dir;
+  }
+
+  afterEach(() => {
+    delete process.env.CELESTE_ATTACH_ROOTS;
+  });
+
+  it("puts a file on a waiting draft and sends nothing", async () => {
+    const f = fixture();
+    const dir = downloads();
+    writeFileSync(path.join(dir, "invoice.pdf"), "x".repeat(2048));
+
+    const out = await callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "invoice.pdf") });
+    expect(out).toContain("Attached invoice.pdf (2.0 kB)");
+    expect(out).toContain("Nothing has been sent.");
+    const rows = f.db.select().from(schema.draftAttachments).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.filename).toBe("invoice.pdf");
+    expect(rows[0]?.mimeType).toBe("application/pdf");
+    expect(f.sender.replyCalls).toEqual([]);
+  });
+
+  it("will not read a file outside the allowed folders", async () => {
+    const f = fixture();
+    downloads();
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "mcp-secret-"));
+    writeFileSync(path.join(elsewhere, "payroll.csv"), "wages");
+    await expect(
+      callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(elsewhere, "payroll.csv") }),
+    ).rejects.toThrow(/outside the folders this server may read/);
+    expect(f.db.select().from(schema.draftAttachments).all()).toEqual([]);
+  });
+
+  it("will not attach the same file twice", async () => {
+    const f = fixture();
+    const dir = downloads();
+    writeFileSync(path.join(dir, "a.pdf"), "x");
+    await callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "a.pdf") });
+    await expect(callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "a.pdf") })).rejects.toThrow(
+      /already on this draft/,
+    );
+  });
+
+  it("will not attach to a draft that is no longer waiting", async () => {
+    const f = fixture();
+    const dir = downloads();
+    writeFileSync(path.join(dir, "a.pdf"), "x");
+    f.db.update(schema.drafts).set({ status: "sent" }).where(eq(schema.drafts.id, "d1")).run();
+    await expect(callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "a.pdf") })).rejects.toThrow(
+      /not waiting any more/,
+    );
+  });
+
+  it("shows the file, with its size, in the mail the operator approves", async () => {
+    const f = fixture();
+    const dir = downloads();
+    writeFileSync(path.join(dir, "invoice.pdf"), "x".repeat(4096));
+    await callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "invoice.pdf") });
+    const shown = await callTool(f.deps, "celeste_prepare_send", { draftId: "d1" });
+    expect(shown).toContain("Files:   invoice.pdf (4.1 kB)");
+  });
+
+  /** The fingerprint already covers this; it is the reason it exists. */
+  it("refuses the send when a file appears after the mail was shown", async () => {
+    const f = fixture();
+    const dir = downloads();
+    writeFileSync(path.join(dir, "late.pdf"), "x");
+    await callTool(f.deps, "celeste_prepare_send", { draftId: "d1" });
+    await callTool(f.deps, "celeste_attach_file", { draftId: "d1", path: path.join(dir, "late.pdf") });
+    await expect(callTool(f.deps, "celeste_confirm_send", { token: "tok-1" })).rejects.toThrow(/no longer the ones|draft changed/);
+    expect(f.sender.replyCalls).toEqual([]);
   });
 });

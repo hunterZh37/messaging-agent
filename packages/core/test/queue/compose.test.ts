@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { testDb } from "../helpers/db";
 import { accounts, drafts, messages } from "../../src/db/schema";
-import { composeDraft, firstContact } from "../../src/queue/compose";
+import { composeDraft, firstContact, neverWrittenTo } from "../../src/queue/compose";
 
 function seedAccounts(db: ReturnType<typeof testDb>) {
   db.insert(accounts).values([
@@ -214,5 +214,87 @@ describe("firstContact", () => {
     const db = testDb();
     seedMessages(db);
     expect(firstContact(db, "a1", ["", "   "])).toEqual([]);
+  });
+});
+
+describe("firstContact, against a LIKE wildcard", () => {
+  function seedKnown(db: ReturnType<typeof testDb>) {
+    seedAccounts(db);
+    db.insert(messages).values({
+      id: "a1:m1", accountId: "a1", providerMessageId: "m1", threadId: "a1:t1", rfcMessageId: "<m1@x>",
+      fromAddress: "boss@x.com", fromName: null, toAddresses: ["admin@corp.test"], ccAddresses: [],
+      subject: "Hi", bodyText: "hello", snippet: null, attachmentNames: [], isFromOperator: false, sentAt: 100, receivedAt: 100,
+    }).run();
+  }
+
+  /**
+   * `_` and `%` are legal in a local part and were wildcards in the stored
+   * pattern, so a typo-squat lookalike matched the real address and the
+   * warning stayed silent on the one recipient it most needed to flag
+   * (review, 2026-12-04).
+   */
+  it("does not let a lookalike address pass as one already known", () => {
+    const db = testDb();
+    seedKnown(db);
+    expect(firstContact(db, "a1", ["a_min@corp.test"])).toEqual(["a_min@corp.test"]);
+    expect(firstContact(db, "a1", ["%@corp.test"])).toEqual(["%@corp.test"]);
+    expect(firstContact(db, "a1", ["adm%n@corp.test"])).toEqual(["adm%n@corp.test"]);
+  });
+
+  it("still finds the address it really is", () => {
+    const db = testDb();
+    seedKnown(db);
+    expect(firstContact(db, "a1", ["admin@corp.test"])).toEqual([]);
+  });
+});
+
+describe("neverWrittenTo", () => {
+  function seed(db: ReturnType<typeof testDb>) {
+    seedAccounts(db);
+    db.insert(messages).values([
+      // Someone who wrote to the operator and was never answered.
+      {
+        id: "a1:in", accountId: "a1", providerMessageId: "in", threadId: "a1:t1", rfcMessageId: "<in@x>",
+        fromAddress: "stranger@x.com", fromName: null, toAddresses: ["me@example.com"], ccAddresses: [],
+        subject: "Hi", bodyText: "hello", snippet: null, attachmentNames: [], isFromOperator: false, sentAt: 100, receivedAt: 100,
+      },
+      // Someone the operator wrote to, from their other account.
+      {
+        id: "a2:out", accountId: "a2", providerMessageId: "out", threadId: "a2:t1", rfcMessageId: "<out@x>",
+        fromAddress: "work@example.com", fromName: null, toAddresses: ["carol@x.com"], ccAddresses: ["dave@x.com"],
+        subject: "Hi", bodyText: "hello", snippet: null, attachmentNames: [], isFromOperator: true, sentAt: 200, receivedAt: 200,
+      },
+    ]).run();
+  }
+
+  it("counts somebody the operator has written to, from any of their accounts", () => {
+    const db = testDb();
+    seed(db);
+    expect(neverWrittenTo(db, ["carol@x.com"])).toEqual([]);
+    expect(neverWrittenTo(db, ["dave@x.com"])).toEqual([]);
+  });
+
+  it("still names somebody who has only ever written to the operator", () => {
+    const db = testDb();
+    seed(db);
+    expect(neverWrittenTo(db, ["stranger@x.com"])).toEqual(["stranger@x.com"]);
+  });
+
+  it("says nothing about the operator's own addresses", () => {
+    const db = testDb();
+    seed(db);
+    expect(neverWrittenTo(db, ["me@example.com", "work@example.com"])).toEqual([]);
+  });
+
+  it("names each address once, however it is spelled", () => {
+    const db = testDb();
+    seed(db);
+    expect(neverWrittenTo(db, ["new@x.com", "NEW@x.com", " new@x.com "])).toEqual(["new@x.com"]);
+  });
+
+  it("is not switched off by a wildcard either", () => {
+    const db = testDb();
+    seed(db);
+    expect(neverWrittenTo(db, ["car_l@x.com"])).toEqual(["car_l@x.com"]);
   });
 });

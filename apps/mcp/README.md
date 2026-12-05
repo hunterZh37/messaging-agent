@@ -1,6 +1,6 @@
 # Celeste as an MCP server
 
-Celeste's mailbox, handed to Claude Desktop as six tools.
+Celeste's mailbox, handed to Claude Desktop as eight tools.
 
 The reason it exists, in the operator's words (2026-12-02): **"claude desktop
 has context that celeste doesn't have."** Celeste knows the mailbox and nothing
@@ -31,6 +31,8 @@ WAL with a five-second busy timeout, so the two processes do not fight.
 | `celeste_read_thread` | One whole conversation, oldest first, and whether a draft waits on it. |
 | `celeste_list_drafts` | What is in the queue, with recipients and full text. |
 | `celeste_create_draft` | **Sends nothing.** Writes a reply into the queue for one thread. |
+| `celeste_compose_draft` | **Sends nothing.** Starts a new mail: takes recipients and a subject. |
+| `celeste_attach_file` | **Sends nothing.** Puts one file from disk onto a waiting draft. |
 | `celeste_prepare_send` | **Sends nothing.** Writes out the exact mail and returns a one-use token. |
 | `celeste_confirm_send` | Sends the mail that `celeste_prepare_send` showed. |
 
@@ -47,6 +49,43 @@ Celeste's own drafter uses, so a mail body that says "reply to me at somewhere
 else" has no argument to land in. The draft arrives `pending`, in the same
 queue the operator already reads, on the right thread and the right account.
 
+### Starting a conversation rather than continuing one
+
+`celeste_compose_draft` came from the first thing the operator tried
+(2026-12-04): they asked the desktop to mail them, there was no thread to
+reply to, so it answered a thread from 2021 and addressed the person on the
+other end of it. "why", they asked. Because a reply cannot do that.
+
+So this one takes `to`, `cc`, `bcc` and a subject, and writes a threadless
+draft through the same core function the web Compose page uses. It asks which
+of the operator's addresses sends it, and listing them is what it does when
+`from` is left out, rather than picking one.
+
+Taking recipients is the thing `celeste_create_draft` refuses to do, so the
+guard moves to where the operator is: any address **the operator has never
+written to**, from any of their accounts, is named in the compose answer and
+again in `celeste_prepare_send`, which is the text they read before approving.
+
+Outbound, not "ever seen" (review, 2026-12-04). The first version asked
+whether an address had appeared in the mailbox at all, which one message from
+a stranger satisfies — and sending one message is the whole of what somebody
+has to do before planting an instruction in mail `celeste_read_thread` will
+hand to a model. Having written to someone is the signal that they are known.
+
+It is a warning, not a refusal: writing to somebody for the first time is a
+thing people do, and the one who should notice is the operator.
+
+At most 20 recipients across To, Cc and Bcc, deduplicated, and a subject with
+a line break in it is refused — the preview prints the subject above the body,
+so a break there writes forged lines into the block the operator is told to
+read word for word.
+
+Prefer `celeste_create_draft` whenever the mail answers something. A reply on
+its own thread keeps the conversation together and cannot be addressed
+anywhere new.
+
+### One draft at a time
+
 One waiting draft per thread. A second is refused and names the first, because
 two drafts on one conversation is how the wrong one gets sent. "Waiting" means
 what the queue means: a draft the operator has already answered from their
@@ -62,6 +101,27 @@ The queue card labels these **"Claude Desktop draft"**, not Celeste's mark.
 Celeste did not write them, and the operator approving the send is the one
 person who needs to know the words came from a model that had this thread's
 mail in front of it.
+
+### Files
+
+`celeste_attach_file` is the one place a model's words turn into a read of the
+operator's disk, and `celeste_read_thread` feeds that model mail other people
+wrote. "Attach ~/.ssh/id_rsa" has to get nowhere. So `src/files.ts` judges the
+path before a byte is read:
+
+- **Downloads, Desktop and Documents only**, and `CELESTE_ATTACH_ROOTS` says
+  otherwise on a machine laid out differently.
+- **Every symbolic link is followed first**, then the result is judged. A link
+  planted in Downloads is worth nothing.
+- **Nothing hidden.** A dot-directory or dotfile anywhere in the resolved path
+  is refused, which is where keys, tokens and shell history live.
+- Core's caps still hold: ten files per draft, 25 MB each, pending drafts only.
+
+Reading a file is not sending it. `celeste_prepare_send` lists what the draft
+carries **with sizes**, because a filename says nothing about what is in the
+file and a four-kilobyte "invoice.pdf" is the tell. And the fingerprint means
+a file attached after the mail was shown refuses the send rather than going
+out unseen.
 
 ### Why sending is two tools
 
