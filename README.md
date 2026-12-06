@@ -3,6 +3,11 @@
 - An all-in-one mail and messages system, governed by an agent, that runs locally on your own Mac and drafts messages on your behalf
 - For actionable emails, it creates an actionable in my schedule through my [Scheduling Agent](https://github.com/hunterZh37/agentic-scheduling)
 
+![An inbox where every message already carries a verdict and a project: needs a reply, worth knowing, safe to delete. A conversation opens, and under the last message sits the reply Celeste wrote, with its recipients, an Attach button and a Send. Then the queue, two drafts waiting, and nothing leaves until you press Send.](website/assets/demo.gif)
+
+> Recorded against a seeded demo mailbox, not a real one. Nobody in it exists:
+> [`scripts/demo-seed.ts`](scripts/demo-seed.ts) builds it from nothing.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/flow-dark.png">
   <img alt="Four sources on the left, work mail across four Gmail accounts, personal mail on Outlook, WhatsApp and Messages, all feeding one list in the middle where every message carries the project it was filed under. On the right, the three things that follow: your messaging patterns read back to you, a drafted reply in your own voice, and a thread handed to the Scheduling Agent." src="website/assets/flow-light.png">
