@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { readBlob } from "../attachments/blobs";
 import type { Sender } from "../connectors/types";
 import { now, type Db } from "../db/client";
@@ -95,13 +95,20 @@ export function retireAnsweredDrafts(db: Db, clock: () => number = now): number 
   return answered.length;
 }
 
+/**
+ * The pending drafts, **newest first** (operator, 2026-12-08: "the most
+ * recent draft on top"). They came back oldest first, on the reasoning that
+ * the operator works down a list — but a queue that grows from the bottom
+ * puts this morning's draft below four from October, and the one just
+ * written is the one being waited on.
+ */
 export function listPendingDrafts(db: Db, opts: { accountId?: string } = {}): DraftView[] {
   retireAnsweredDrafts(db);
   return db
     .select()
     .from(drafts)
     .where(eq(drafts.status, "pending"))
-    .orderBy(asc(drafts.createdAt))
+    .orderBy(desc(drafts.createdAt))
     .all()
     .map((d) => view(db, d))
     .filter((v): v is DraftView => v !== null)

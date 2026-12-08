@@ -35,8 +35,8 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
     );
   }
 
-  // Queue order, oldest first: the operator works down the list, and nothing
-  // reorders it under their hand. `?draft=` decides what is open, not where.
+  // Queue order, newest first (operator, 2026-12-08), and nothing reorders it
+  // under their hand. `?draft=` decides what is open, not where.
   const items = listPendingDrafts(db, { accountId: selectedId });
   return (
     <main className="inbox-page">

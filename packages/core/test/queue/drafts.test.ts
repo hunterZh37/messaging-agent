@@ -128,6 +128,24 @@ describe("queue reads", () => {
     expect(getDraftView(db, "d1")?.attachments.map((a) => a.filename)).toEqual(["first.pdf", "second.pdf"]);
   });
 
+  /**
+   * Newest first (operator, 2026-12-08). The list came back oldest first, so
+   * a draft written this morning sat under four from October and the one
+   * being waited on was the hardest to reach.
+   */
+  it("puts the most recently written draft on top", () => {
+    const db = testDb();
+    seed(db);
+    for (const [id, createdAt] of [["older", 5], ["newest", 900], ["middle", 50]] as const) {
+      db.insert(drafts).values({
+        id, threadId: "a1:t1", replyToMessageId: "a1:m1", originalText: id, finalText: null,
+        toAddresses: ["bob@example.com"], ccAddresses: [], status: "pending", model: "x",
+        sentProviderMessageId: null, error: null, createdAt, updatedAt: createdAt,
+      }).run();
+    }
+    expect(listPendingDrafts(db).map((v) => v.draft.id).slice(0, 3)).toEqual(["newest", "middle", "older"]);
+  });
+
   it("scopes pending drafts to one inbox when the switcher names it", () => {
     const db = testDb();
     seed(db);
@@ -145,7 +163,7 @@ describe("queue reads", () => {
       sentProviderMessageId: null, error: null, createdAt: 2, updatedAt: 2,
     }).run();
 
-    expect(listPendingDrafts(db).map((v) => v.draft.id)).toEqual(["d1", "d2"]);
+    expect(listPendingDrafts(db).map((v) => v.draft.id)).toEqual(["d2", "d1"]);
     expect(listPendingDrafts(db, { accountId: "a1" }).map((v) => v.draft.id)).toEqual(["d1"]);
     expect(listPendingDrafts(db, { accountId: "a2" }).map((v) => v.draft.id)).toEqual(["d2"]);
     expect(listPendingDrafts(db, { accountId: "gone" })).toEqual([]);

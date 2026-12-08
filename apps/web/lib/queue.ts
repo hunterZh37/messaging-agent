@@ -653,8 +653,8 @@ export function popRevision(stack: string[]): { text: string | undefined; stack:
 
 /**
  * One row of the Drafts list, and the address of one draft (spec 10a). The
- * list keeps the order `listPendingDrafts` returns, oldest first, so the
- * operator works down it; which draft is open rides in `?draft=` rather than
+ * list keeps the order `listPendingDrafts` returns, newest first, so the
+ * draft just written is on top; which draft is open rides in `?draft=` rather than
  * in the order, and the selected inbox comes along so the list beside the
  * card stays the one that was clicked out of. No id at all is the folder
  * itself, which is the phone's list view and the back link's target.
