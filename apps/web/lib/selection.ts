@@ -3,9 +3,6 @@ import { shortAccount } from "./format";
 /** Where the inbox switcher's choice is remembered. Nothing secret, so no httpOnly. */
 export const ACCOUNT_COOKIE = "celeste-account";
 
-/** Where Ask Celeste's panel remembers being open (spec 10c). `1`, or absent. */
-export const ASK_COOKIE = "celeste-ask";
-
 /** A year: the choice should outlive any single session. */
 export const ACCOUNT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 

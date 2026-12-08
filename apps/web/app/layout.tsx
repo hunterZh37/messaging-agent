@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
-import { cookies } from "next/headers";
 import { desc, eq, sql } from "drizzle-orm";
 import { Geist } from "next/font/google";
 import { conversationUsage, listChatMessages, openChatFor, schema } from "@messaging-agent/core";
 import { core } from "@/lib/core";
-import { ASK_COOKIE } from "@/lib/selection";
 import { requestIsUnlocked } from "@/lib/session";
 import { OPEN_SCRIPT } from "@/lib/landing";
 import { AskLauncher } from "./ask/AskLauncher";
@@ -75,7 +73,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // and handed down by nobody, so without this it is the one copy that
   // another tab's question can never reach (review, 2026-10-07).
   const chatsStamp = db.select({ at: sql<number | null>`max(${schema.chats.updatedAt})` }).from(schema.chats).get()?.at ?? 0;
-  const askOpen = (await cookies()).get(ASK_COOKIE)?.value === "1";
 
   return (
     <html lang="en" className={geist.variable} suppressHydrationWarning>
@@ -95,7 +92,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               her own dialog, and a Send there has to reach the same gate as
               a Send in the queue, or it would press and do nothing. */}
           <SendProvider>
-            <AskProvider initialOpen={askOpen} initialChat={initialChat} chatsStamp={chatsStamp}>
+            {/* Closed on every load (operator, 2026-12-08). The panel used to
+                remember being open in a cookie that outlived the session, so
+                every page arrived with Celeste already taking a third of the
+                window. It stays open while the operator moves between folders
+                and threads, because that is client navigation and the state
+                lives in React; a reload starts it closed. */}
+            <AskProvider initialOpen={false} initialChat={initialChat} chatsStamp={chatsStamp}>
               <TopBar accountCount={accountCount} needsSignin={needsSignin} />
               {/* An inbox that has stopped letting Celeste in is the one
                   failure here that hides as silence, so it is said over the

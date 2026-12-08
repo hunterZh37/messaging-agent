@@ -20,7 +20,7 @@ import {
   type AskContext,
   type Turn,
 } from "@/lib/chat";
-import { openChatAction, readChatAction, setAskOpenAction, startNewChatAction, type OpenChat } from "./actions";
+import { openChatAction, readChatAction, startNewChatAction, type OpenChat } from "./actions";
 import { AskPanel } from "./AskPanel";
 import { ComposeDialog } from "./ComposeDialog";
 
@@ -293,9 +293,11 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
     store(latestWidth.current);
   }, [store]);
 
+  // Open for as long as this page is open, and no longer (operator,
+  // 2026-12-08). It was written to a year-long cookie, so a panel opened once
+  // was open on every load afterwards, on the Mac and on the phone.
   const persist = useCallback((next: boolean) => {
     setOpen(next);
-    void setAskOpenAction(next);
   }, []);
 
   const toggle = useCallback(() => persist(!open), [open, persist]);

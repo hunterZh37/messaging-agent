@@ -36,7 +36,7 @@ import {
   deleteChat,
 } from "@messaging-agent/core";
 import { core } from "@/lib/core";
-import { ACCOUNT_COOKIE, ACCOUNT_COOKIE_MAX_AGE, ASK_COOKIE, selectedAccountId } from "@/lib/selection";
+import { ACCOUNT_COOKIE, selectedAccountId } from "@/lib/selection";
 
 type StepError = { error: string };
 
@@ -237,13 +237,6 @@ export async function askAction(
   } catch (err) {
     return { error: (err as Error).message };
   }
-}
-
-/** The sidebar row and ⌘/: remembers the panel open across navigation and reloads. */
-export async function setAskOpenAction(open: boolean): Promise<void> {
-  const jar = await cookies();
-  if (open) jar.set(ASK_COOKIE, "1", { httpOnly: false, sameSite: "lax", path: "/", maxAge: ACCOUNT_COOKIE_MAX_AGE });
-  else jar.delete(ASK_COOKIE);
 }
 
 /**
