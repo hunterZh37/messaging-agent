@@ -73,6 +73,47 @@ describe("searchMessages", () => {
   });
 });
 
+/**
+ * The snippet is sized for the reader (operator, 2026-12-07). Fourteen tokens
+ * fits the Ask panel's card; a model reading the same hit through the MCP
+ * server got one fragment per message and could not answer from it, so it told
+ * the operator to go and read the mail in another client.
+ */
+describe("searchMessages snippet width", () => {
+  const long = `The pilot is ready to sign and we should talk about ${"the remaining open points ".repeat(40)} before Friday.`;
+
+  it("gives a model more of the matched line than it gives a card", () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", subject: "Pilot", bodyText: long }]);
+
+    const card = searchMessages(db, "remaining")[0]!.snippet;
+    const wide = searchMessages(db, "remaining", { wideSnippet: true })[0]!.snippet;
+    expect(wide.length).toBeGreaterThan(card.length * 2);
+    expect(wide).toContain("remaining");
+  });
+
+  it("widens a filters-only hit too, which has no match to centre on", () => {
+    const db = testDb();
+    seedMail(db, [{ id: "m1", fromAddress: "amy@lawfirm.test", bodyText: long }]);
+
+    const card = searchMessages(db, "", { from: "amy" })[0]!.snippet;
+    const wide = searchMessages(db, "", { from: "amy", wideSnippet: true })[0]!.snippet;
+    expect(card.length).toBe(160);
+    expect(wide.length).toBe(600);
+  });
+
+  it("changes what a hit shows and not which messages are found", () => {
+    const db = testDb();
+    seedMail(db, [
+      { id: "m1", subject: "Pilot", bodyText: long },
+      { id: "m2", subject: "Lunch", bodyText: "Thursday?" },
+    ]);
+
+    const ids = (wide: boolean): string[] => searchMessages(db, "remaining", wide ? { wideSnippet: true } : {}).map((h) => h.messageId);
+    expect(ids(true)).toEqual(ids(false));
+  });
+});
+
 describe("searchMessages filters", () => {
   it("gathers everything from one sender with no words at all", () => {
     const db = testDb();

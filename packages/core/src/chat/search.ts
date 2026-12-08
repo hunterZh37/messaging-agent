@@ -159,6 +159,22 @@ function wordCount(query: string): number {
   return searchTerms(query).length;
 }
 
+/**
+ * How much of the matched line one hit carries (operator, 2026-12-07).
+ *
+ * Fourteen tokens is a card: the Ask panel prints the snippet in one or two
+ * lines under the subject, and a longer one would push the score rail down
+ * the page. A model reading the same hit has no card and no subject line to
+ * lean on, and fourteen tokens of a quoted mail thread can be fourteen
+ * tokens of somebody's signature. `wideSnippet` is for that reader. FTS5
+ * caps `snippet()` at 64 tokens, so 60 is as wide as the index will go.
+ */
+const SNIPPET_TOKENS = 14;
+const SNIPPET_TOKENS_WIDE = 60;
+/** The filters-only path has no match to centre on, so it takes the body's opening. */
+const SNIPPET_CHARS = 160;
+const SNIPPET_CHARS_WIDE = 600;
+
 export interface SearchRow {
   message_id: string;
   thread_id: string;
@@ -190,6 +206,12 @@ export interface SearchFilters {
   projectId?: string;
   /** Only mail, only Messages chats, or only WhatsApp chats. */
   channel?: Channel;
+  /**
+   * Longer snippets, for a caller whose reader is a model rather than a card:
+   * the MCP server asks for this (`SNIPPET_TOKENS_WIDE`). It changes how much
+   * of each message a hit shows and nothing about which messages are found.
+   */
+  wideSnippet?: boolean;
 }
 
 /**
@@ -293,7 +315,7 @@ function matchRows(db: Db, match: string, filters: SearchFilters, limit: number,
   const bound: (string | number)[] = [...(filters.projectId ? [filters.projectId] : []), match, ...params, limit];
   return db.$client
     .prepare(
-      `SELECT ${COLUMNS}, snippet(messages_fts, 4, '', '', '…', 14) AS snippet, bm25(messages_fts) AS bm25
+      `SELECT ${COLUMNS}, snippet(messages_fts, 4, '', '', '…', ${filters.wideSnippet ? SNIPPET_TOKENS_WIDE : SNIPPET_TOKENS}) AS snippet, bm25(messages_fts) AS bm25
        FROM messages_fts f JOIN messages m ON m.id = f.message_id${ACCOUNT}${join}
        WHERE messages_fts MATCH ?${where.length > 0 ? ` AND ${where.join(" AND ")}` : ""}
        ORDER BY rank LIMIT ?`,
@@ -344,7 +366,7 @@ function runFilters(db: Db, filters: SearchFilters, limit: number): SearchHit[] 
   const bound: (string | number)[] = [...(filters.projectId ? [filters.projectId] : []), ...params, limit];
   const rows = db.$client
     .prepare(
-      `SELECT ${COLUMNS}, substr(replace(m.body_text, char(10), ' '), 1, 160) AS snippet
+      `SELECT ${COLUMNS}, substr(replace(m.body_text, char(10), ' '), 1, ${filters.wideSnippet ? SNIPPET_CHARS_WIDE : SNIPPET_CHARS}) AS snippet
        FROM messages m${ACCOUNT}${join}
        ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
        ORDER BY m.sent_at DESC LIMIT ?`,

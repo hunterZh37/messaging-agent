@@ -3,9 +3,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { schema } from "@messaging-agent/core";
+import { schema, type Db } from "@messaging-agent/core";
 import { fixture } from "./helpers";
-import { TOOLS, callTool } from "../src/tools";
+import { MAX_THREAD_CHARS, TOOLS, callTool } from "../src/tools";
 import { STAGING_TTL_MS } from "../src/staging";
 
 describe("celeste_search_messages", () => {
@@ -39,6 +39,219 @@ describe("celeste_read_thread", () => {
   it("does not invent a thread it cannot find", async () => {
     const { deps } = fixture();
     expect(await callTool(deps, "celeste_read_thread", { threadId: "nope" })).toContain("No thread with id nope");
+  });
+
+  /**
+   * The thread that broke it (operator, 2026-12-07): 29 messages, every reply
+   * re-quoting the whole history, and the one message anybody asked about was
+   * tonight's. The reader spent its budget walking forward from the oldest
+   * message and dropped the newest, so Celeste reported on October and told
+   * the operator to go and read the thread in another mail client.
+   */
+  describe("a thread too long to return whole", () => {
+    /** `n` messages whose bodies are each longer than one message's share. */
+    function longThread(db: Db, n: number): void {
+      for (let i = 0; i < n; i++) {
+        db.insert(schema.messages)
+          .values({
+            id: `long-m${i}`,
+            accountId: "a1",
+            providerMessageId: `long-pm${i}`,
+            threadId: "t1",
+            fromAddress: "amy@example.test",
+            toAddresses: ["me@example.test"],
+            ccAddresses: [],
+            subject: "The cPanel owners",
+            // What a real long thread looks like: a few lines of their own,
+            // then every earlier message quoted underneath.
+            bodyText: [`message ${i} begins. ${"these are my own words today. ".repeat(60)}`, "", `On an earlier day, someone wrote:`, ...Array.from({ length: i * 3 }, (_, q) => `> quoted line ${q} of the history`)].join("\n"),
+            attachmentNames: [],
+            isFromOperator: false,
+            sentAt: 100 + i,
+            receivedAt: 100 + i,
+          })
+          .run();
+      }
+    }
+
+    it("keeps the newest message and drops the oldest", async () => {
+      const { deps, db } = fixture();
+      longThread(db, 29);
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("message 28 begins");
+      expect(out).not.toContain("message 0 begins");
+    });
+
+    it("says how many older messages are missing, above the first one shown", async () => {
+      const { deps, db } = fixture();
+      longThread(db, 29);
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toMatch(/\[\.\.\. \d+ older messages in this thread are not shown/);
+      expect(out).toContain("The newest message in the thread IS below");
+      // Above the messages, not under the last one printed.
+      expect(out.indexOf("older messages in this thread are not shown")).toBeLessThan(out.indexOf("--- "));
+    });
+
+    it("counts the hidden messages against the whole thread", async () => {
+      const { deps, db } = fixture();
+      longThread(db, 29);
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      const hidden = Number(/\[\.\.\. (\d+) older messages/.exec(out)?.[1]);
+      const shown = out.split("--- ").length - 1;
+      // 30 messages in all: the fixture's own, plus the 29 added here.
+      expect(hidden + shown).toBe(30);
+      expect(out).toContain(`Messages: 30, of which the ${shown} most recent are below`);
+    });
+
+    it("still prints what it keeps oldest first", async () => {
+      const { deps, db } = fixture();
+      longThread(db, 29);
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out.indexOf("message 27 begins")).toBeLessThan(out.indexOf("message 28 begins"));
+    });
+
+    it("folds the quoted history and says how many lines went", async () => {
+      const { deps, db } = fixture();
+      longThread(db, 29);
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toMatch(/\[\d+ quoted lines folded\]/);
+      expect(out).not.toContain("> quoted line 0 of the history");
+      expect(out).toContain("message 28 begins");
+    });
+
+    it("clips one over-long message rather than returning an empty thread", async () => {
+      const { deps, db } = fixture();
+      db.insert(schema.messages)
+        .values({
+          id: "huge",
+          accountId: "a1",
+          providerMessageId: "huge-pm",
+          threadId: "t1",
+          fromAddress: "amy@example.test",
+          toAddresses: ["me@example.test"],
+          ccAddresses: [],
+          subject: "The cPanel owners",
+          bodyText: `tonight begins. ${"x".repeat(MAX_THREAD_CHARS * 2)}`,
+          attachmentNames: [],
+          isFromOperator: false,
+          sentAt: 999,
+          receivedAt: 999,
+        })
+        .run();
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("tonight begins");
+      expect(out).toContain("more characters]");
+      expect(out.length).toBeLessThan(MAX_THREAD_CHARS);
+    });
+
+    /**
+     * The budget charges what it prints, so a message's date, sender and
+     * recipients are charged too (review, 2026-12-07). They were not, and a
+     * message with an empty body therefore cost nothing: 3,000 of them —
+     * a long iMessage thread of attachments or reactions is exactly that —
+     * returned 229,597 characters against a limit of 40,000.
+     */
+    it("holds to the limit on a thread of messages with empty bodies", async () => {
+      const { deps, db } = fixture();
+      for (let i = 0; i < 3_000; i++) {
+        db.insert(schema.messages)
+          .values({
+            id: `empty-m${i}`,
+            accountId: "a1",
+            providerMessageId: `empty-pm${i}`,
+            threadId: "t1",
+            fromAddress: "amy@example.test",
+            toAddresses: ["me@example.test"],
+            ccAddresses: [],
+            subject: "The cPanel owners",
+            bodyText: "",
+            attachmentNames: [],
+            isFromOperator: false,
+            sentAt: 1_000 + i,
+            receivedAt: 1_000 + i,
+          })
+          .run();
+      }
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out.length).toBeLessThan(MAX_THREAD_CHARS + 2_000);
+      expect(out).toContain("older messages in this thread are not shown");
+    });
+  });
+
+  /**
+   * Folding is for the copy of the thread that every reply carries, and for
+   * nothing else (review, 2026-12-07). Cutting the body at its first quoted
+   * line threw away text no tool could get back.
+   */
+  describe("quoted history", () => {
+    function withBody(db: Db, bodyText: string): void {
+      db.insert(schema.messages)
+        .values({
+          id: "m2",
+          accountId: "a1",
+          providerMessageId: "pm2",
+          threadId: "t1",
+          fromAddress: "amy@example.test",
+          toAddresses: ["me@example.test"],
+          ccAddresses: [],
+          subject: "The cPanel owners",
+          bodyText,
+          attachmentNames: [],
+          isFromOperator: false,
+          sentAt: 50,
+          receivedAt: 50,
+        })
+        .run();
+    }
+
+    it("keeps an answer written between the quotes", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "See below.\n\n> Can you add two co-owners?\nYes, both of them.\n\n> And by Friday?\nFriday works.");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("Yes, both of them.");
+      expect(out).toContain("Friday works.");
+      expect(out).not.toContain("> Can you add two co-owners?");
+    });
+
+    it("keeps a forwarded mail that carries a comment on top", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "FYI, see below.\n\nFrom: amy@example.test\nSubject: The cPanel owners\n\nThe registrar needs both names by Friday.");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("The registrar needs both names by Friday.");
+      expect(out).toContain("FYI, see below.");
+    });
+
+    it("drops the attribution line with the history it introduces, and not otherwise", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "On Tuesday I wrote: nothing is quoted here.");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("On Tuesday I wrote: nothing is quoted here.");
+      expect(out).not.toContain("quoted lines folded");
+    });
+
+    it("says nothing about folding when there is nothing to fold", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "Just one line, no history.");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("Just one line, no history.");
+      expect(out).not.toContain("folded");
+    });
+
+    it("reads a message whose body is empty without losing the thread", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("Messages: 2");
+      expect(out).toContain("Can you add two co-owners");
+    });
+
+    it("keeps a body that is nothing but quoted history, because there it is the content", async () => {
+      const { deps, db } = fixture();
+      withBody(db, "> The registrar needs both names by Friday.");
+      const out = await callTool(deps, "celeste_read_thread", { threadId: "t1" });
+      expect(out).toContain("quoted line");
+      expect(out).toContain("Messages: 2");
+    });
   });
 });
 

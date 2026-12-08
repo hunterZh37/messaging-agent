@@ -28,7 +28,7 @@ WAL with a five-second busy timeout, so the two processes do not fight.
 | Tool | What it does |
 |---|---|
 | `celeste_search_messages` | Keyword search over mail and chats. Returns thread ids. |
-| `celeste_read_thread` | One whole conversation, oldest first, and whether a draft waits on it. |
+| `celeste_read_thread` | One conversation, oldest first, newest always included, and whether a draft waits on it. |
 | `celeste_list_drafts` | What is in the queue, with recipients and full text. |
 | `celeste_create_draft` | **Sends nothing.** Writes a reply into the queue for one thread. |
 | `celeste_compose_draft` | **Sends nothing.** Starts a new mail: takes recipients and a subject. |
@@ -101,6 +101,45 @@ The queue card labels these **"Claude Desktop draft"**, not Celeste's mark.
 Celeste did not write them, and the operator approving the send is the one
 person who needs to know the words came from a model that had this thread's
 mail in front of it.
+
+### Reading a long thread
+
+The newest message is always in the answer (operator, 2026-12-07). It was not,
+and the way it failed is worth keeping: a 29-message thread returned its
+opening from two months earlier and dropped that evening's mail, so Celeste
+answered about the wrong week and told the operator to go and read the thread
+in another mail client. `getThread` returns a thread oldest first, and the
+reader spent its 40,000-character budget walking forward from the front.
+
+Three changes.
+
+The budget is filled from the newest message backwards and printed oldest
+first, which is how core's own drafter has always read a thread
+(`packages/core/src/draft/context.ts`).
+
+Each message is charged at exactly what it prints, its date, sender and
+recipients included. They were charged at nothing, so a message with an empty
+body cost nothing and any number of them fitted: 3,000 of them — a long
+iMessage thread of attachments or reactions is exactly that — returned 229,597
+characters against a limit of 40,000. It now returns 41,368, which is the
+limit plus the header and the note.
+
+And quoted history is folded, because every reply in a long thread carries a
+copy of the thread under it. **Only quote-marked lines**, and each run of them
+is replaced where it stood by `[n quoted lines folded]`. Cutting the body at
+its first quoted line, which is what `stripQuoted` does and is right to do for
+an index, threw text away that no tool could get back: a forward with a
+comment on top lost the mail being forwarded, and a reply written between the
+quotes lost every answer under the first one (review, 2026-12-07). A forwarded
+mail is not quote-marked, so it stays whole. Folding took a 29-message test
+thread from 41,308 characters, which held 15 of its messages, to 12,590, which
+holds all 29.
+
+What is left out, when anything is, is the older end, and the note saying so
+sits above the first message rather than under the last. The old note read
+"earlier or later messages not shown", because the code did not know which,
+and a model that cannot tell which end it is missing sends the operator
+somewhere else to read their own mail.
 
 ### Files
 
