@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { wholeInbox } from "@/lib/opened";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   afterBacklogRun,
   bumpPerson,
@@ -34,6 +34,7 @@ import {
   restoreThreads,
   unhideThreads,
   trashThreads,
+  threadsKept,
   unopenedThreadIds,
   type ThreadOpenBefore,
   recordAction,
@@ -497,34 +498,13 @@ export async function trashThreadsAction(threadIds: string[]): Promise<{ moved: 
   try {
     const { cfg, db } = core();
     const result = await trashThreads(db, (account) => connectorForAccount(cfg, db, account), threadIds);
-    // The threads still holding something outside Trash are the ones the
-    // provider kept (2026-09-11: Messages.app would not delete two chats,
-    // and the page hid them as if it had). The browser puts them back.
-    // Kept means the rows a delete moves are still where they were: a mail
-    // thread's inbound inbox rows, a chat's rows. The operator's own mail
-    // that sits in the inbox folder never moves and must not count
-    // (2026-09-12: a big Delete all said "the provider kept them" for threads
-    // that had gone, because a reply of the operator's own sat in the inbox).
-    const kept = new Set<string>();
-    for (let i = 0; i < threadIds.length; i += 400) {
-      for (const r of db
-        .select({ threadId: schema.messages.threadId })
-        .from(schema.messages)
-        .where(
-          and(
-            inArray(schema.messages.threadId, threadIds.slice(i, i + 400)),
-            or(and(eq(schema.messages.folder, "inbox"), eq(schema.messages.isFromOperator, false)), eq(schema.messages.folder, "messages")),
-          ),
-        )
-        .all()) {
-        kept.add(r.threadId);
-      }
-    }
+    // What the provider kept, by the same rule the delete collects by
+    // (`threadsKept`, core): the browser puts those rows back and says so.
     revalidatePath("/inbox");
     revalidatePath("/deleted");
     revalidatePath("/messages");
     for (const threadId of threadIds) revalidatePath(`/inbox/${threadId}`);
-    return { ...result, kept: [...kept] };
+    return { ...result, kept: threadsKept(db, threadIds) };
   } catch (err) {
     return { error: (err as Error).message };
   }

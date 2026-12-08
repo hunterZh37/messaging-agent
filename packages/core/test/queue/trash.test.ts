@@ -13,6 +13,7 @@ import {
   convertLegacyHides,
   hiddenFrom,
   hideThreads,
+  threadsKept,
   unhideThreads,
   inboxMessagesForThreads,
   markHidden,
@@ -456,6 +457,56 @@ describe("trashThreads", () => {
     );
     expect(r).toEqual({ moved: 1, failed: 0 });
     expect(folderOf(db, "a1:j1")).toBe("trash");
+  });
+
+  /**
+   * The second half of the same bug (operator, 2026-12-08: "does not work").
+   * The browser asks what the provider kept and puts those rows back. That
+   * question used to ask about Inbox alone, so a junk delete that moved
+   * nothing answered "nothing kept" and the page reported a success that had
+   * not happened.
+   */
+  it("reports a junk thread the provider kept, and says nothing once it has gone", async () => {
+    const db = testDb();
+    seed(db);
+    db.insert(threads).values({ id: "a1:t9", accountId: "a1", providerThreadId: "t9", subject: "Prize", lastMessageAt: 800, lastFromOperator: false }).run();
+    db.insert(messages)
+      .values({ ...base, id: "a1:j1", accountId: "a1", providerMessageId: "[Gmail]/Spam:1", threadId: "a1:t9", rfcMessageId: null, fromAddress: "spam@x.com", toAddresses: ["me@example.com"], subject: "Prize", bodyText: "You won!", isFromOperator: false, folder: "junk", sentAt: 800 })
+      .run();
+
+    // The provider refuses: the mail stays in Junk, and the thread is kept.
+    const refused = await trashThreads(db, () => connector(async (_db, _a, ids) => ({ moved: 0, failed: ids.length })), ["a1:t9"]);
+    expect(refused).toEqual({ moved: 0, failed: 1 });
+    expect(threadsKept(db, ["a1:t9"])).toEqual(["a1:t9"]);
+
+    // And once it really moves, nothing is kept.
+    await trashThreads(
+      db,
+      () =>
+        connector(async (trashDb, _a, ids) => {
+          markTrashed(trashDb, ids);
+          return { moved: ids.length, failed: 0 };
+        }),
+      ["a1:t9"],
+    );
+    expect(threadsKept(db, ["a1:t9"])).toEqual([]);
+  });
+
+  /**
+   * The rule this question used to carry on its own (2026-09-12): a reply of
+   * the operator's sitting in the inbox folder never moves, so it must not
+   * make the thread read as kept. A big "Delete all" said "the provider kept
+   * them" over threads that had gone.
+   */
+  it("does not call a thread kept for the operator's own mail", async () => {
+    const db = testDb();
+    seed(db);
+    db.insert(threads).values({ id: "a1:t8", accountId: "a1", providerThreadId: "t8", subject: "Mine", lastMessageAt: 900, lastFromOperator: true }).run();
+    db.insert(messages)
+      .values({ ...base, id: "a1:o1", accountId: "a1", providerMessageId: "INBOX:91", threadId: "a1:t8", rfcMessageId: null, fromAddress: "me@example.com", toAddresses: ["x@y.com"], subject: "Mine", bodyText: "hi", isFromOperator: true, folder: "inbox", sentAt: 900 })
+      .run();
+
+    expect(threadsKept(db, ["a1:t8"])).toEqual([]);
   });
 
   it("calls each inbox once, with its own messages", async () => {

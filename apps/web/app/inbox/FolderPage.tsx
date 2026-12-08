@@ -231,7 +231,7 @@ export async function FolderPage({ folder, searchParams }: { folder: FolderKey; 
             window={window}
             lastSyncAt={lastSyncAt}
             countScope={countScope}
-            deletable={isInbox || isTexts}
+            deletable={isInbox || isTexts || folder === "junk"}
             restorable={folder === "trash"}
             pathname={FOLDER_PATHS[folder]}
             limit={limit}

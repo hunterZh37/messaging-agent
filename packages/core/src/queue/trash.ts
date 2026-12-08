@@ -228,13 +228,7 @@ export function inboxMessagesForThreads(db: Db, threadIds: string[]): Map<string
     const rows = db
       .select({ id: messages.id, accountId: messages.accountId })
       .from(messages)
-      // A chat is deleted whole, the operator's own texts with it (2026-09-11).
-      .where(
-        and(
-          inArray(messages.threadId, ids.slice(i, i + 400)),
-          or(and(inArray(messages.folder, ["inbox", "junk"]), eq(messages.isFromOperator, false)), eq(messages.folder, "messages")),
-        ),
-      )
+      .where(and(inArray(messages.threadId, ids.slice(i, i + 400)), movedByDelete()))
       .all();
     for (const row of rows) {
       const held = byAccount.get(row.accountId);
@@ -243,6 +237,42 @@ export function inboxMessagesForThreads(db: Db, threadIds: string[]): Map<string
     }
   }
   return byAccount;
+}
+
+/**
+ * The one rule about which stored rows a delete moves: inbound mail in Inbox
+ * or Junk, and a chat whole, the operator's own texts with it (2026-09-11).
+ * Written once because it is read twice — by the collector above and by
+ * `threadsKept` below — and the second copy of it was wrong. It still said
+ * Inbox alone after Junk was added, so a junk delete the provider refused
+ * reported nothing kept: the row dimmed, the next thread opened, and the
+ * mail was back in Junk on the next load with no word of why (operator,
+ * 2026-12-08: "does not work").
+ */
+function movedByDelete() {
+  return or(and(inArray(messages.folder, ["inbox", "junk"]), eq(messages.isFromOperator, false)), eq(messages.folder, "messages"))!;
+}
+
+/**
+ * Which of these threads still hold mail the delete was meant to move: what
+ * the provider kept (2026-09-11: Messages.app would not delete two chats and
+ * the page hid them as if it had). The browser puts these rows back and says
+ * so. The operator's own mail sitting in the inbox never moves and never
+ * counts here (2026-09-12).
+ */
+export function threadsKept(db: Db, threadIds: string[]): string[] {
+  const ids = [...new Set(threadIds)];
+  const kept = new Set<string>();
+  for (let i = 0; i < ids.length; i += 400) {
+    for (const row of db
+      .select({ threadId: messages.threadId })
+      .from(messages)
+      .where(and(inArray(messages.threadId, ids.slice(i, i + 400)), movedByDelete()))
+      .all()) {
+      kept.add(row.threadId);
+    }
+  }
+  return [...kept];
 }
 
 /**

@@ -557,8 +557,10 @@ export function trashJob(threadIds: string[], now: number, id = `trash-${now}-${
 /** What the toast says once a thread is hidden (operator, 2026-09-11): in Deleted items here, untouched in the mailbox or the app. */
 export function hiddenToastLabel(threadIds: string[]): string {
   const chats = allChats(threadIds);
-  // Out of the sorting lists, still in the folder (2026-09-15).
-  return `Archived ${threadCountLabel(threadIds.length, chats)} · still in ${chats ? "Messages" : "Inbox"}`;
+  // Out of the sorting lists, still in the folder (2026-09-15). "still in
+  // Inbox" until 2026-12-08, which went wrong the day Archive started
+  // working in Junk and Sent as well: it named a folder the mail was not in.
+  return `Archived ${threadCountLabel(threadIds.length, chats)} · still in ${chats ? "Messages" : "your mailbox"}`;
 }
 
 /** The deletes that are due, minus any already on their way. */

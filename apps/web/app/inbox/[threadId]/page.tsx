@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { wholeInbox } from "@/lib/opened";
-import { countByFinance, countByProject, disposableThreadIds, unopenedThreadIds, getDraftView, getThread, isWaitingReply, listCategories, conversationUsage, findChatFor, listAlexItems, alexConnected, isWhatsappGroup, WHATSAPP_GROUP_REPLY_OFF, listChatMessages, listInboxMessages, UNFILED, schema } from "@messaging-agent/core";
+import { countByFinance, countByProject, disposableThreadIds, folderThreadIds, unopenedThreadIds, getDraftView, getThread, isWaitingReply, listCategories, conversationUsage, findChatFor, listAlexItems, alexConnected, isWhatsappGroup, WHATSAPP_GROUP_REPLY_OFF, listChatMessages, listInboxMessages, UNFILED, schema } from "@messaging-agent/core";
 import { core } from "@/lib/core";
 import { FOLDER_PATHS, FOLDER_TITLES, listLimit, parseFolder, parseStatus, threadPath, viewHref, type ViewParams } from "@/lib/folders";
 import { formatTime, shortAccount } from "@/lib/format";
@@ -145,6 +145,11 @@ export default async function ThreadPage({
   // Mark all opened acts on the whole inbox, every window (2026-09-14).
   const unopenedScope = isTexts ? { folder: "messages" as const } : bulkScope;
   const disposableCount = status === "disposable" ? disposableThreadIds(db, disposableScope).length : 0;
+  // Junk & Spam keeps its "Delete all" while a thread is open, the way the
+  // other lists keep theirs (operator, 2026-12-08: it vanished the moment a
+  // junk mail was clicked, which is the only way anybody reads one).
+  const junkScope = { ...bulkScope, folder: "junk" as const };
+  const junkThreads = folder === "junk" ? folderThreadIds(db, junkScope).length : 0;
   const unopenedCount = status === "unopened" ? unopenedThreadIds(db, wholeInbox(unopenedScope)).length : 0;
   const limit = listLimit(rowsParam);
   const rows = listInboxMessages(db, {
@@ -210,6 +215,7 @@ export default async function ThreadPage({
         edit={edit}
         {...(status === "unopened" ? { unopened: { scope: unopenedScope, count: unopenedCount } } : {})}
         {...(status === "disposable" ? { disposable: { scope: disposableScope, count: disposableCount } } : {})}
+        {...(folder === "junk" ? { folderAll: { scope: junkScope, count: junkThreads } } : {})}
       />
       <div className="inbox-grid">
         <ListScroll scrollKey={viewHref(FOLDER_PATHS[folder], { ...headerParams, folder: undefined, rows: undefined })} className="inbox-list with-detail">
@@ -221,7 +227,7 @@ export default async function ThreadPage({
             selectedThreadId={threadId}
             lastSyncAt={null}
             countScope={treeScope(effective)}
-            deletable={isInbox || isTexts}
+            deletable={isInbox || isTexts || folder === "junk"}
             restorable={folder === "trash"}
             pathname={threadPath(threadId)}
             limit={limit}

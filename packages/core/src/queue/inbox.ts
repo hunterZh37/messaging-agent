@@ -114,8 +114,11 @@ export function folderConditions(opts: FolderScope & { status?: FolderStatus } =
   const archive = opts.status === "hidden" && folder !== "messages" && folder !== "trash";
   const conditions: SQL[] = archive ? [inArray(messages.folder, [...ARCHIVABLE_FOLDERS])] : [eq(messages.folder, folder)];
   // Sent is the operator's own mail and Inbox is everyone else's; Archive
-  // holds both, so it asks neither.
-  if (!archive && folder === "inbox") conditions.push(eq(messages.isFromOperator, false));
+  // holds both, so it asks neither. Junk is everyone else's too (review,
+  // 2026-12-08): a junk row of the operator's own would be listed and
+  // counted on "Delete all", and a delete moves no sent mail, so the press
+  // would have gone quiet over it exactly as the junk bug did.
+  if (!archive && (folder === "inbox" || folder === "junk")) conditions.push(eq(messages.isFromOperator, false));
   if (!archive && folder === "sent") conditions.push(eq(messages.isFromOperator, true));
   if (opts.accountId) conditions.push(eq(messages.accountId, opts.accountId));
   if (opts.before !== undefined) conditions.push(lt(messages.sentAt, opts.before));
