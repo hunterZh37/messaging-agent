@@ -180,6 +180,14 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 8p
 
 .oneline { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oneline b { color: var(--fg); font-weight: 500; }
+/* What came before a reply, on its row in the Drafts list (operator,
+   2026-12-08). One line: how long the conversation is, then who spoke last
+   and what they said. It sits between the subject and the draft's own
+   opening, so the row reads inbound first, answer second. */
+.draft-earlier { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.draft-earlier-mark { flex: none; opacity: 0.65; }
+.draft-earlier-count { flex: none; color: var(--fg); font-weight: 500; opacity: 0.75; }
+.draft-earlier-said { overflow: hidden; text-overflow: ellipsis; }
 
 label { display: block; color: var(--muted); font-size: 12px; margin: 14px 0 4px; letter-spacing: 0.01em; }
 .field { display: block; width: 100%; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; min-height: 40px; }

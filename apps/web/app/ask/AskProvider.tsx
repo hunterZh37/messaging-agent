@@ -15,7 +15,6 @@ import {
   isAsking,
   isNewerChat,
   toTurn,
-  opensAskForDraft,
   togglesAsk,
   type AskContext,
   type Turn,
@@ -351,16 +350,12 @@ export function AskProvider(props: { initialOpen: boolean; initialChat: OpenChat
     [thread, registeredDraft],
   );
 
-  // A draft on screen brings the panel with it on a wide desktop (2026-09-14):
-  // the card's revise field is gone and this is where the draft is talked
-  // about. Once per draft, so closing it stays closed for that card.
-  const openedFor = useRef<string | null>(null);
-  const registeredDraftId = draftContext.registered?.draftId ?? null;
-  useEffect(() => {
-    if (!opensAskForDraft({ open, width: window.innerWidth, draftId: registeredDraftId, openedFor: openedFor.current })) return;
-    openedFor.current = registeredDraftId;
-    persist(true);
-  }, [open, registeredDraftId, persist]);
+  // A draft used to bring the panel with it on a wide desktop, because the
+  // card's own revise field had gone and the panel was the only way to talk
+  // to Celeste about a draft. The field came back, and the Drafts folder
+  // opens on a draft, so the panel opened on arrival every single time
+  // (operator, 2026-12-08: "it should be closed by default"). The sidebar row
+  // and ⌘/ open it now, and nothing else does.
 
   // What the panel is a conversation about. A draft is a reply in its thread,
   // so both land on the same one; clearing the chip means Celeste is not

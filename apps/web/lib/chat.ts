@@ -284,19 +284,6 @@ export function askPlaceholder(ctx: { draftThreadId?: string | null }): string {
   return ctx.draftThreadId ? "Ask Celeste, or say what to change in the draft…" : "Ask Celeste…";
 }
 
-/**
- * Whether a draft appearing should open the panel by itself (2026-09-14).
- * Revising lives in the panel now, so a card without it beside would be a
- * draft with no way to talk to Celeste about it. Only on a desktop wide
- * enough for the panel to make room rather than cover the card, only while
- * closed, and once per draft: closing it again is the operator's word.
- */
-export function opensAskForDraft(input: { open: boolean; width: number; draftId: string | null; openedFor: string | null }): boolean {
-  if (input.open || !input.draftId) return false;
-  if (input.width < 1200) return false;
-  return input.openedFor !== input.draftId;
-}
-
 /** How much was said in a conversation, as History puts it under the title. */
 export function chatCountLabel(messageCount: number): string {
   return messageCount === 1 ? "1 message" : `${messageCount} messages`;

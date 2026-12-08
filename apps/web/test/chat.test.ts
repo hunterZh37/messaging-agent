@@ -9,7 +9,6 @@ import {
   askEmptyLine,
   askPlaceholder,
   askTabs,
-  opensAskForDraft,
   autoRunsCompose,
   autoRunsDraft,
   revisesOpenDraft,
@@ -343,26 +342,6 @@ describe("askPlaceholder", () => {
   it("is the plain invitation otherwise", () => {
     expect(askPlaceholder({ draftThreadId: null })).toBe("Ask Celeste…");
     expect(askPlaceholder({})).toBe("Ask Celeste…");
-  });
-});
-
-/** A draft brings the panel with it on a wide desktop, once (2026-09-14). */
-describe("opensAskForDraft", () => {
-  const base = { open: false, width: 1400, draftId: "d1", openedFor: null };
-  it("opens for a draft on a wide screen while the panel is closed", () => {
-    expect(opensAskForDraft(base)).toBe(true);
-  });
-  it("stays out of the way on a phone or a narrow desktop, where it would cover the card", () => {
-    expect(opensAskForDraft({ ...base, width: 1199 })).toBe(false);
-    expect(opensAskForDraft({ ...base, width: 390 })).toBe(false);
-  });
-  it("does nothing when already open, or with no draft", () => {
-    expect(opensAskForDraft({ ...base, open: true })).toBe(false);
-    expect(opensAskForDraft({ ...base, draftId: null })).toBe(false);
-  });
-  it("opens once per draft: closed again by the operator, it stays closed for that card", () => {
-    expect(opensAskForDraft({ ...base, openedFor: "d1" })).toBe(false);
-    expect(opensAskForDraft({ ...base, openedFor: "d0" })).toBe(true);
   });
 });
 
