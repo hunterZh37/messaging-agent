@@ -215,6 +215,11 @@ export function relocate(db: Db, updates: { id: string; providerMessageId: strin
  * where it is: the operator's own words are not the thing they asked to
  * throw away, and a reply of theirs sitting in Trash would read as a send
  * that failed.
+ *
+ * Junk counts as inbound (operator, 2026-12-08: "Delete should work for any
+ * category"). It was not collected at all, so deleting a thread in Junk &
+ * Spam moved nothing and said nothing: the row dimmed, the next thread
+ * opened, and the mail was still there on the next load.
  */
 export function inboxMessagesForThreads(db: Db, threadIds: string[]): Map<string, string[]> {
   const ids = [...new Set(threadIds)];
@@ -224,7 +229,12 @@ export function inboxMessagesForThreads(db: Db, threadIds: string[]): Map<string
       .select({ id: messages.id, accountId: messages.accountId })
       .from(messages)
       // A chat is deleted whole, the operator's own texts with it (2026-09-11).
-      .where(and(inArray(messages.threadId, ids.slice(i, i + 400)), or(and(eq(messages.folder, "inbox"), eq(messages.isFromOperator, false)), eq(messages.folder, "messages"))))
+      .where(
+        and(
+          inArray(messages.threadId, ids.slice(i, i + 400)),
+          or(and(inArray(messages.folder, ["inbox", "junk"]), eq(messages.isFromOperator, false)), eq(messages.folder, "messages")),
+        ),
+      )
       .all();
     for (const row of rows) {
       const held = byAccount.get(row.accountId);

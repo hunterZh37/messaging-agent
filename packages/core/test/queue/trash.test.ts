@@ -430,6 +430,34 @@ describe("trashThreads", () => {
     return { sync: no, backfill: no, applyLabels: no, fetchAttachment: no, trash, restore: no, sender: { sendReply: no } };
   }
 
+  /**
+   * Operator, 2026-12-08: "Delete should work for any category." It did not
+   * work in Junk & Spam at all: the collector asked for inbox and chat rows
+   * only, so the press dimmed the row, opened the next thread, and moved
+   * nothing. Nothing failed, so nothing was said either.
+   */
+  it("moves a junk thread, which it used to pass over in silence", async () => {
+    const db = testDb();
+    seed(db);
+    db.insert(threads).values({ id: "a1:t9", accountId: "a1", providerThreadId: "t9", subject: "Prize", lastMessageAt: 800, lastFromOperator: false }).run();
+    db.insert(messages)
+      .values({ ...base, id: "a1:j1", accountId: "a1", providerMessageId: "[Gmail]/Spam:1", threadId: "a1:t9", rfcMessageId: null, fromAddress: "spam@x.com", toAddresses: ["me@example.com"], subject: "Prize", bodyText: "You won!", isFromOperator: false, folder: "junk", sentAt: 800 })
+      .run();
+
+    expect(inboxMessagesForThreads(db, ["a1:t9"]).get("a1")).toEqual(["a1:j1"]);
+    const r = await trashThreads(
+      db,
+      () =>
+        connector(async (trashDb, _a, messageIds) => {
+          markTrashed(trashDb, messageIds);
+          return { moved: messageIds.length, failed: 0 };
+        }),
+      ["a1:t9"],
+    );
+    expect(r).toEqual({ moved: 1, failed: 0 });
+    expect(folderOf(db, "a1:j1")).toBe("trash");
+  });
+
   it("calls each inbox once, with its own messages", async () => {
     const db = testDb();
     seed(db);

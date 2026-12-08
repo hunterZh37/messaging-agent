@@ -892,6 +892,10 @@ button.chip:disabled { cursor: default; color: var(--muted); }
 .thread-actions .btn svg.more-dots,
 .btn svg.more-dots { width: 20px; height: 20px; margin-right: 0; fill: currentColor; stroke: none; }
 .thread-more-panel { top: auto; bottom: 44px; right: 0; left: auto; width: 228px; display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+/* The panel stays mounted so its controls keep their keyboard shortcuts, and
+   `display: flex` above would otherwise beat the browser's own rule for
+   `hidden` (operator, 2026-12-08). */
+.thread-more-panel[hidden] { display: none; }
 /* Each action fills the panel and starts at the same place, so the three read
    as a list rather than three buttons that happen to be stacked. */
 .thread-more-panel > *,

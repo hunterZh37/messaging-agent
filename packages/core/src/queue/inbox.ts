@@ -101,11 +101,22 @@ export interface FolderScope {
  * what came in, sent is what went out. Trash and Junk hold both. Shared so
  * the project counts describe exactly the list beneath them (spec 10d).
  */
-export function folderConditions(opts: FolderScope = {}): SQL[] {
+/** The mail folders a thread can be archived out of (operator, 2026-12-08). */
+export const ARCHIVABLE_FOLDERS = ["inbox", "junk", "sent"] as const;
+
+export function folderConditions(opts: FolderScope & { status?: FolderStatus } = {}): SQL[] {
   const folder = opts.folder ?? "inbox";
-  const conditions: SQL[] = [eq(messages.folder, folder)];
-  if (folder === "inbox") conditions.push(eq(messages.isFromOperator, false));
-  if (folder === "sent") conditions.push(eq(messages.isFromOperator, true));
+  // Archive spans the mail folders (operator, 2026-12-08: archive should work
+  // "with any folder"). A thread archived out of Junk & Spam has to be
+  // findable afterwards, and Archive is where a hidden thread lives whatever
+  // folder it was hidden from. Chats keep their own Archive, because a chat
+  // is not in a mail folder at all.
+  const archive = opts.status === "hidden" && folder !== "messages" && folder !== "trash";
+  const conditions: SQL[] = archive ? [inArray(messages.folder, [...ARCHIVABLE_FOLDERS])] : [eq(messages.folder, folder)];
+  // Sent is the operator's own mail and Inbox is everyone else's; Archive
+  // holds both, so it asks neither.
+  if (!archive && folder === "inbox") conditions.push(eq(messages.isFromOperator, false));
+  if (!archive && folder === "sent") conditions.push(eq(messages.isFromOperator, true));
   if (opts.accountId) conditions.push(eq(messages.accountId, opts.accountId));
   if (opts.before !== undefined) conditions.push(lt(messages.sentAt, opts.before));
   if (opts.since !== undefined) conditions.push(gte(messages.sentAt, opts.since));
@@ -216,6 +227,20 @@ function isGroupChat(): SQL {
   return sql`${threads.providerThreadId} like '%@g.us'`;
 }
 
+/**
+ * The newest message of a thread among the mail folders Archive spans
+ * (operator, 2026-12-08). Archive is one row per conversation, and a thread
+ * archived out of Junk has no inbox message to stand for it: asking for the
+ * newest inbox message left it with no row at all and the thread vanished.
+ */
+function latestArchivableInThread(): SQL {
+  return sql`${messages.id} = (
+    select m.id from messages m
+    where m.thread_id = ${messages.threadId} and m.folder in ('inbox', 'junk', 'sent')
+    order by m.sent_at desc, m.id desc
+    limit 1
+  )`;
+}
 function latestInThread(): SQL {
   return sql`${messages.id} = (
     select m.id from messages m
@@ -316,13 +341,18 @@ export function scopeConditions(opts: InboxScope = {}): SQL[] {
   // (operator, 2026-09-16: "hide until the sender sends another message" —
   // it had stayed in Inbox wearing a Hidden badge, which read as the hide
   // not working). It waits in the Hidden row until they write again.
-  if (folder === "inbox" || folder === "messages") {
+  // An archived thread leaves every list it was in, not only the inbox's
+  // (operator, 2026-12-08). It was already true of Inbox and Messages; Junk
+  // and Sent went on showing a thread the operator had put away.
+  if (folder !== "trash") {
     conditions.push(opts.status === "hidden" ? isNotNull(threads.hiddenAt) : isNull(threads.hiddenAt));
+  }
+  if (folder === "inbox" || folder === "messages") {
     // One row per conversation here, not per message: Hidden answers "what am
     // I not being shown", and a hidden chat of eight hundred texts is one
     // answer, not eight hundred. The newest thing the operator *received* is
     // the row, so a thread they answered last is still listed.
-    if (opts.status === "hidden") conditions.push(folder === "inbox" ? latestInboxInThread() : latestInThread());
+    if (opts.status === "hidden") conditions.push(folder === "inbox" ? latestArchivableInThread() : latestInThread());
     // A thread the operator answered last is the other person's turn, so it
     // is Sent's to show, not the inbox's (operator, 2026-10-18: "that 90
     // threads should then not [be] inside inbox and be inside sent because I
@@ -813,6 +843,30 @@ export function unopenedThreadIds(db: Db, opts: CountScope & { folder?: "inbox" 
     .where(and(...scopeConditions({ ...opts, folder: opts.folder ?? "inbox", status: "unopened" })))
     .all()
     .map((r) => r.threadId);
+}
+
+/**
+ * Every thread a whole folder is showing, without the page limit: what
+ * "Delete all" acts on where the folder itself is the answer (operator,
+ * 2026-12-08, on Junk & Spam). Safe to delete asks the sorter which mail may
+ * go; junk was decided before Celeste ever saw it, so there is nothing to
+ * narrow by and the view as it stands is the set.
+ *
+ * Threads rather than messages, for the same reason the Safe-to-delete query
+ * counts threads: deleting is a thing done to a conversation.
+ */
+export function folderThreadIds(db: Db, opts: CountScope & { folder: MailFolder }): string[] {
+  const ids = db
+    .select({ threadId: messages.threadId })
+    .from(messages)
+    .innerJoin(threads, eq(threads.id, messages.threadId))
+    .leftJoin(sorts, eq(sorts.messageId, messages.id))
+    .leftJoin(projectAssignments, eq(projectAssignments.messageId, messages.id))
+    .where(and(...scopeConditions(opts)))
+    .orderBy(desc(messages.sentAt))
+    .all()
+    .map((r) => r.threadId);
+  return [...new Set(ids)];
 }
 
 /**

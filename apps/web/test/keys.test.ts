@@ -18,6 +18,24 @@ describe("isDeleteKey", () => {
   });
 });
 
+/** Operator, 2026-12-08: + archives, wherever the thread is. */
+describe("isHideKey", () => {
+  const hev = (key: string, mods = {}, target: Partial<HTMLElement> | null = null) =>
+    ({ key, metaKey: false, ctrlKey: false, altKey: false, target: target as EventTarget | null, ...mods });
+
+  it("is = or +, bare, outside any field", () => {
+    expect(isHideKey(hev("="))).toBe(true);
+    expect(isHideKey(hev("+"))).toBe(true);
+    expect(isHideKey(hev("-"))).toBe(false);
+    expect(isHideKey(hev("+", { metaKey: true }))).toBe(false);
+  });
+
+  it("never fires while typing", () => {
+    expect(isHideKey(hev("+", {}, { tagName: "INPUT" }))).toBe(false);
+    expect(isHideKey(hev("=", {}, { tagName: "TEXTAREA" }))).toBe(false);
+  });
+});
+
 describe("isUndoKey", () => {
   const uev = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}, target: Partial<HTMLElement> | null = null) =>
     ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target: target as EventTarget | null, ...mods });
@@ -30,6 +48,11 @@ describe("isUndoKey", () => {
     expect(isUndoKey(uev("z", { metaKey: true, shiftKey: true }))).toBe(false);
     expect(isUndoKey(uev("z", { metaKey: true, altKey: true }))).toBe(false);
     expect(isUndoKey(uev("y", { ctrlKey: true }))).toBe(false);
+  });
+
+  /** Operator, 2026-12-08: "Control, Command, Z". Both at once undid nothing. */
+  it("takes both modifiers held together", () => {
+    expect(isUndoKey(uev("z", { metaKey: true, ctrlKey: true }))).toBe(true);
   });
 
   it("leaves the undo to the field while typing", () => {

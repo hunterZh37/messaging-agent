@@ -21,8 +21,9 @@ function MoreIcon() {
  * did — this only decides where they are drawn — so nothing is lost and the
  * bar is one row again.
  *
- * Whatever is handed in is stacked full width in the panel. The panel does not
- * shut itself on a press inside it: Add to Alex opens a dialog of its own from
+ * Whatever is handed in is stacked full width in the panel, and stays mounted
+ * while the menu is shut so that the keyboard shortcuts those controls own go
+ * on working. The panel does not shut itself on a press inside it: Add to Alex opens a dialog of its own from
  * in here, and closing underneath it would take that dialog with it. Delete and
  * Archive navigate away, which ends the panel anyway; an outside press or
  * Escape ends it the rest of the time.
@@ -66,11 +67,16 @@ export function ThreadMore({ children }: { children: ReactNode }) {
       >
         <MoreIcon />
       </button>
-      {open ? (
-        <div className="switcher-panel thread-more-panel" role="menu" aria-label="More actions">
-          {children}
-        </div>
-      ) : null}
+      {/* Always mounted, hidden rather than absent (operator, 2026-12-08: the
+          Delete key did nothing). Delete and Archive carry this thread's
+          keyboard shortcuts in their own effects, and children that are not
+          rendered attach no listeners: tidying these three controls into a
+          menu on 2026-11-02 took ⌫ and + with them, in every folder, and
+          nothing said so. `hidden` keeps them out of the tab order and off
+          the screen while the menu is shut. */}
+      <div className="switcher-panel thread-more-panel" role="menu" aria-label="More actions" hidden={!open}>
+        {children}
+      </div>
     </div>
   );
 }

@@ -34,7 +34,10 @@ export function isDeleteKey(ev: { key: string; metaKey: boolean; ctrlKey: boolea
  */
 export function isUndoKey(ev: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: EventTarget | null }): boolean {
   if (ev.key !== "z" && ev.key !== "Z") return false;
-  if (ev.metaKey === ev.ctrlKey) return false;
+  // Either modifier, or both held together (operator, 2026-12-08: "Control,
+  // Command, Z"). It used to require exactly one, so a hand resting on both
+  // undid nothing and the press read as a miss.
+  if (!ev.metaKey && !ev.ctrlKey) return false;
   if (ev.altKey || ev.shiftKey) return false;
   const t = ev.target as HTMLElement | null;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return false;

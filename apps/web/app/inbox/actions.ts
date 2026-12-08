@@ -15,6 +15,7 @@ import {
   createSorter,
   createProject,
   disposableThreadIds,
+  folderThreadIds,
   draftForThread,
   fileThread,
   listProjects,
@@ -319,6 +320,26 @@ export async function disposableThreadsAction(scope: DisposableScope): Promise<s
 export async function hiddenThreadsAction(scope: DisposableScope): Promise<string[]> {
   const { db } = core();
   return hiddenThreadIds(db, { ...scope, folder: scope.folder ?? "inbox" });
+}
+
+/**
+ * Every thread a whole folder is showing: what "Delete all" acts on where
+ * the folder itself is the answer (operator, 2026-12-08, on Junk & Spam).
+ * Resolved when the button is pressed rather than when the page was drawn,
+ * for the same reason as the two above.
+ */
+export interface FolderAllScope {
+  /** Only Junk & Spam so far: the one folder whose whole contents are the set. */
+  folder: "junk";
+  accountId?: string;
+  since?: number;
+  projectId?: string;
+  finance?: "income" | "expense";
+}
+
+export async function folderThreadsAction(scope: FolderAllScope): Promise<string[]> {
+  const { db } = core();
+  return folderThreadIds(db, scope);
 }
 
 /**

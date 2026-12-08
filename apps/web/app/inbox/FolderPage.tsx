@@ -1,6 +1,6 @@
 import { desc } from "drizzle-orm";
 import { countByFinance, countByProject, listCategories, listInboxMessages, schema } from "@messaging-agent/core";
-import { disposableThreadIds, hiddenThreadIds, unopenedThreadIds } from "@messaging-agent/core";
+import { disposableThreadIds, folderThreadIds, hiddenThreadIds, unopenedThreadIds } from "@messaging-agent/core";
 import { wholeInbox } from "@/lib/opened";
 import { core } from "@/lib/core";
 import { FOLDER_PATHS, listLimit, parseStatus, viewHref, type FolderKey, type ViewParams } from "@/lib/folders";
@@ -165,6 +165,11 @@ export async function FolderPage({ folder, searchParams }: { folder: FolderKey; 
   // on the button is the number it would remove (operator, 2026-09-18).
   const hiddenScope = isTexts ? { folder: "messages" as const, ...(start === null ? {} : { since: start }) } : { ...bulkScope, folder: "inbox" as const };
   const hiddenThreads = status === "hidden" ? hiddenThreadIds(db, hiddenScope).length : 0;
+  // Junk & Spam deletes the folder rather than a list inside it (operator,
+  // 2026-12-08). Nothing there was sorted, so there is no narrower set to
+  // offer and the window and the inbox are the only things that hold it in.
+  const junkScope = { ...bulkScope, folder: "junk" as const };
+  const junkThreads = folder === "junk" ? folderThreadIds(db, junkScope).length : 0;
 
   // Every link in the header carries the whole view but the one param it changes.
   const params: ViewParams = {
@@ -215,6 +220,7 @@ export async function FolderPage({ folder, searchParams }: { folder: FolderKey; 
         {...(status === "knowing" && !isTexts ? { knowing: { scope: disposableScope } } : {})}
         {...(status === "owed" && !isTexts ? { owed: { scope: disposableScope } } : {})}
         {...(status === "hidden" ? { hidden: { scope: hiddenScope, count: hiddenThreads } } : {})}
+        {...(folder === "junk" ? { folderAll: { scope: junkScope, count: junkThreads } } : {})}
       />
       <div className="inbox-grid">
         <ListScroll scrollKey={viewHref(FOLDER_PATHS[folder], { ...params, rows: undefined })} className="inbox-list">

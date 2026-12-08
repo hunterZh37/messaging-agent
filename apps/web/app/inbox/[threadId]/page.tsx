@@ -76,6 +76,10 @@ export default async function ThreadPage({
   // replied to: the app never says which group is open (2026-09-16).
   const isWaGroup = view.account.provider === "whatsapp" && isWhatsappGroup(view.thread.providerThreadId);
   const status = parseStatus(folder, statusParam);
+  // Delete and Archive are offered wherever the thread actually is (operator,
+  // 2026-12-08). Not in Deleted items: the mail is already in the provider's
+  // Trash, so deleting it again means nothing and Restore is the move there.
+  const isDeletable = folder !== "trash";
   const { selectedId, switcher } = await inboxSwitcher(account);
   const category = isInbox ? cat : undefined;
   const categories = isInbox ? listCategories(db) : [];
@@ -284,11 +288,14 @@ export default async function ThreadPage({
                   Alex sit behind the one quiet button beside it (operator,
                   2026-11-02). */}
               <ThreadMore>
-              {/* Any inbox thread can go, not only the safe-to-delete ones:
-                  the sorter says what to look at and the operator decides
-                  what goes (spec 10a, 2026-09-11). It goes at once, to the
-                  provider's Trash. */}
-              {isInbox || isTexts ? (
+              {/* Any thread can go, not only the safe-to-delete ones and not
+                  only the inbox's: the sorter says what to look at and the
+                  operator decides what goes (spec 10a, 2026-09-11; operator,
+                  2026-12-08: "Delete should work for any category"). Junk,
+                  Sent and Archive offer it now too. Deleted items does not —
+                  the mail is already there, and Restore is the move. It goes
+                  at once, to the provider's Trash. */}
+              {isDeletable ? (
                 <DeleteButton
                   threadId={threadId}
                   following={runAfter(listOrder, threadId)
@@ -298,11 +305,11 @@ export default async function ThreadPage({
                 />
               ) : null}
               {/* Hidden already: the way back onto the sorting lists (2026-09-15). */}
-              {(isInbox || isTexts) && view.thread.hiddenAt ? <UnhideButton threadId={threadId} chat={isChat} /> : null}
-              {(isInbox || isTexts) && !view.thread.hiddenAt ? (
+              {isDeletable && view.thread.hiddenAt ? <UnhideButton threadId={threadId} chat={isChat} /> : null}
+              {isDeletable && !view.thread.hiddenAt ? (
                 <DeleteButton
                   hide
-                  stay={!status}
+                  {...(isInbox || isTexts ? { stay: !status } : {})}
                   threadId={threadId}
                   following={runAfter(listOrder, threadId)
                     .slice(0, 60)

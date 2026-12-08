@@ -6,6 +6,7 @@ import { recordAction } from "../../src/queue/actions";
 import {
   countByFinance,
   disposableThreadIds,
+  folderThreadIds,
   knowingThreadIds,
   owedThreadIds,
   folderCounts,
@@ -141,6 +142,63 @@ describe("listInboxMessages folders", () => {
     expect(ids(listInboxMessages(db, { status: "no_reply", projectId: project.id }))).toEqual([]);
     expect(ids(listInboxMessages(db, { folder: "sent", status: "waiting", projectId: project.id }))).toEqual(["a1:s1"]);
     expect(ids(listInboxMessages(db, { folder: "sent", status: "waiting", projectId: "unfiled" }))).toEqual([]);
+  });
+});
+
+/**
+ * Delete all over a whole folder, and Archive reaching past the inbox
+ * (operator, 2026-12-08: "for junk and spam there should also be a button to
+ * delete all of them", and the keys should work "with any folder").
+ */
+describe("a folder as the set", () => {
+  it("gives every thread in Junk & Spam, deduplicated", () => {
+    const db = testDb();
+    seed(db);
+    // A second junk message on the same thread: one thread, not two.
+    db.insert(messages)
+      .values({ ...base, id: "a1:j2", accountId: "a1", providerMessageId: "[Gmail]/Spam:2", threadId: "a1:t5", rfcMessageId: null, fromAddress: "spam@x.com", toAddresses: ["me@example.com"], subject: "Prize", bodyText: "Still won!", isFromOperator: false, folder: "junk", sentAt: 750 })
+      .run();
+    expect(folderThreadIds(db, { folder: "junk" })).toEqual(["a1:t5"]);
+  });
+
+  it("honours the window and the inbox, so the button acts on what is shown", () => {
+    const db = testDb();
+    seed(db);
+    expect(folderThreadIds(db, { folder: "junk", since: 800 })).toEqual([]);
+    expect(folderThreadIds(db, { folder: "junk", accountId: "a1" })).toEqual(["a1:t5"]);
+    expect(folderThreadIds(db, { folder: "junk", accountId: "other" })).toEqual([]);
+  });
+
+  it("leaves an archived thread out of Junk, and out of the set the button acts on", () => {
+    const db = testDb();
+    seed(db);
+    db.update(threads).set({ hiddenAt: 900 }).where(eq(threads.id, "a1:t5")).run();
+    expect(ids(listInboxMessages(db, { folder: "junk" }))).toEqual([]);
+    expect(folderThreadIds(db, { folder: "junk" })).toEqual([]);
+  });
+
+  it("leaves an archived thread out of Sent as well", () => {
+    const db = testDb();
+    seed(db);
+    db.update(threads).set({ hiddenAt: 900 }).where(eq(threads.id, "a1:t3")).run();
+    expect(ids(listInboxMessages(db, { folder: "sent" }))).not.toContain("a1:s2");
+  });
+
+  it("shows what was archived out of Junk and out of Sent in Archive, beside the inbox's own", () => {
+    const db = testDb();
+    seed(db);
+    db.update(threads).set({ hiddenAt: 900 }).where(eq(threads.id, "a1:t5")).run();
+    db.update(threads).set({ hiddenAt: 901 }).where(eq(threads.id, "a1:t3")).run();
+    const archived = ids(listInboxMessages(db, { status: "hidden" }));
+    expect(archived).toContain("a1:j1");
+    expect(archived).toContain("a1:s2");
+  });
+
+  it("keeps Deleted items showing what is in it, archived or not", () => {
+    const db = testDb();
+    seed(db);
+    db.update(threads).set({ hiddenAt: 900 }).where(eq(threads.id, "a1:t4")).run();
+    expect(ids(listInboxMessages(db, { folder: "trash" }))).toEqual(["a1:d1"]);
   });
 });
 

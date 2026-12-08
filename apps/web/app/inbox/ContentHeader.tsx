@@ -127,6 +127,12 @@ export function ContentHeader(props: {
   /** Hidden gets the same Delete all, over its own set (operator, 2026-09-18). */
   hidden?: { scope: import("./actions").DisposableScope; count: number };
   /**
+   * And Junk & Spam, over the folder itself (operator, 2026-12-08): "for junk
+   * and spam there should also be a button to delete all of them". Nothing
+   * there was sorted by Celeste, so the whole view is the set.
+   */
+  folderAll?: { scope: import("./actions").FolderAllScope; count: number };
+  /**
    * What "Archive all" would act on: the Worth Knowing view as it is narrowed
    * (operator, 2026-10-12, asking for it where Delete all sits). It carries no
    * count — the button asks for its own, because the number that matters is
@@ -240,6 +246,7 @@ export function ContentHeader(props: {
         {props.disposable ? <DeleteAll scope={props.disposable.scope} count={props.disposable.count} /> : null}
         {props.disposable ? <ArchiveAll scope={props.disposable.scope} list="disposable" /> : null}
         {props.hidden ? <DeleteAll scope={props.hidden.scope} count={props.hidden.count} list="hidden" /> : null}
+        {props.folderAll ? <DeleteAll scope={props.folderAll.scope} count={props.folderAll.count} list="folder" /> : null}
         {props.knowing ? <ArchiveAll scope={props.knowing.scope} /> : null}
         {props.owed ? <MoveAllToKnowing scope={props.owed.scope} /> : null}
         <SyncButton />
