@@ -109,7 +109,7 @@ export function DeleteButton({
   });
 
   return (
-    <button type="button" className="btn quiet" onClick={onDelete} title={hide ? "Archive: out of the sorting lists, still in Inbox" : undefined}>
+    <button type="button" className="btn quiet" onClick={onDelete} title={hide ? "Archive: out of the sorting lists, still in your mailbox or app" : undefined}>
       {hide ? <EyeOffIcon /> : <TrashIcon />}
       {hide ? "Archive" : "Delete"}
       <kbd>{hide ? "=" : "⌫"}</kbd>

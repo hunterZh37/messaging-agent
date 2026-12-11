@@ -194,7 +194,7 @@ export function InboxList(props: {
     }
     if (!props.deletable) return <Fragment key={key}>{link}</Fragment>;
     return (
-      <TrashRow key={key} threadId={r.thread.id} subject={r.message.subject} hideable={(folder === "messages" || folder === "inbox") && params.status !== "hidden"} statusList={Boolean(params.status)} keepable={folder === "inbox"} wants={r.sort?.wants ?? null} senders={r.message.isFromOperator ? [] : [r.message.fromAddress]} ruled={r.message.isFromOperator ? null : ruleFor(r.message.fromAddress)} projects={folder === "inbox" ? projectsFor(r.account.id) : []} groups={folder === "inbox" ? groupsFor(r.account.id) : []} accountId={r.account.id} projectId={r.project?.id ?? null} unfiledLabel={UNFILED}>
+      <TrashRow key={key} threadId={r.thread.id} subject={r.message.subject} hideable={(folder === "messages" || folder === "inbox") && params.status !== "hidden"} statusList={Boolean(params.status)} arrivals={params.status === "hidden"} keepable={folder === "inbox"} wants={r.sort?.wants ?? null} senders={r.message.isFromOperator ? [] : [r.message.fromAddress]} ruled={r.message.isFromOperator ? null : ruleFor(r.message.fromAddress)} projects={folder === "inbox" ? projectsFor(r.account.id) : []} groups={folder === "inbox" ? groupsFor(r.account.id) : []} accountId={r.account.id} projectId={r.project?.id ?? null} unfiledLabel={UNFILED}>
         {link}
       </TrashRow>
     );
@@ -230,11 +230,19 @@ export function InboxList(props: {
             {/* A narrowed view that is empty is not an unsynced mailbox
                 (stress audit, 2026-09-11: "No mail synced yet" over a
                 project that simply held none of this folder). */}
-            {params.project || params.fin || params.cat || params.status || params.inbox
+            {/* Archive is a list, not a filter (review, 2026-12-08): an
+                operator who has archived nothing was told to widen the
+                period and pick another project, neither of which would
+                ever show them anything. */}
+            {params.project || params.fin || params.cat || params.inbox
               ? "Nothing here with these filters. Widen the period, or pick another project, in the header above."
               : activeWindow !== "all"
                 ? "No mail in this window."
-                : props.lastSyncAt
+                : params.status === "hidden"
+                  ? "Nothing archived."
+                  : params.status
+                    ? "Nothing here with these filters. Widen the period, or pick another project, in the header above."
+                    : props.lastSyncAt
                   ? `Nothing in ${FOLDER_TITLES[folder]}.`
                   : "No mail synced yet."}
             {props.lastSyncAt ? <div className="meta">{`Last sync ${relativeTime(props.lastSyncAt)}`}</div> : null}

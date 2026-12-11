@@ -205,7 +205,12 @@ export interface TrashNotice {
    * rather than stack beneath it (stress audit, 2026-09-11): two Cmd-Z in a
    * row read "Restored 2 threads", not two identical toasts.
    */
-  tally?: { key: "restored" | "trashed" | "hidden"; count: number };
+  /**
+   * The running count a row of toasts collapses into, and whether every
+   * thread in it is a chat — a chat is not in a mailbox and is not called a
+   * thread (review, 2026-12-08), and the label has only this to go on.
+   */
+  tally?: { key: "restored" | "trashed" | "hidden"; count: number; chats?: boolean };
   /** Every delete job a merged toast can take back at once (operator, 2026-09-11: no stacking on the phone). */
   undoJobIds?: string[];
 }
@@ -303,7 +308,7 @@ export function sendReducer(s: SendState, e: SendEvent): SendState {
       // Undo that takes them all back (operator, 2026-09-11: three stacked
       // "Deleted 1 thread" toasts on the phone).
       const same = e.tally ? s.trashed.find((n) => n.tally?.key === e.tally?.key) : undefined;
-      const tally = e.tally && same?.tally ? { key: e.tally.key, count: same.tally.count + e.tally.count } : e.tally;
+      const tally = e.tally && same?.tally ? { key: e.tally.key, count: same.tally.count + e.tally.count, chats: Boolean(same.tally.chats && e.tally.chats) } : e.tally;
       const label = tally && same ? tallyLabel(tally) : e.label;
       const undoJobIds = [...(same?.undoJobIds ?? (same?.undoJobId ? [same.undoJobId] : [])), ...(e.undoJobId ? [e.undoJobId] : [])];
       return {
@@ -348,7 +353,7 @@ export function sendReducer(s: SendState, e: SendEvent): SendState {
       };
     case "notice": {
       const same = e.tally ? s.trashed.find((n) => n.tally?.key === e.tally?.key) : undefined;
-      const tally = e.tally && same?.tally ? { key: e.tally.key, count: same.tally.count + e.tally.count } : e.tally;
+      const tally = e.tally && same?.tally ? { key: e.tally.key, count: same.tally.count + e.tally.count, chats: Boolean(same.tally.chats && e.tally.chats) } : e.tally;
       const label = tally && same ? tallyLabel(tally) : e.label;
       return {
         ...s,
@@ -452,7 +457,7 @@ export function threadCountLabel(n: number, chats = false): string {
 export function isChatThreadId(threadId: string): boolean {
   return threadId.includes(";-;") || /@(g\.us|s\.whatsapp\.net|lid)$/.test(threadId);
 }
-const allChats = (threadIds: string[]) => threadIds.length > 0 && threadIds.every(isChatThreadId);
+export const allChats = (threadIds: string[]): boolean => threadIds.length > 0 && threadIds.every(isChatThreadId);
 
 /**
  * What the toast says once the mail is in Trash (spec 10a, 2026-09-11). The
@@ -533,10 +538,14 @@ export function restoredToastLabel(threadIds: string[]): string {
 
 /** The words for a running count on a toast. */
 export function tallyLabel(tally: NonNullable<TrashNotice["tally"]>): string {
-  if (tally.key === "trashed") return `Deleted ${threadCountLabel(tally.count)} · in Trash for 30 days`;
-  if (tally.key === "hidden") return `Hid ${threadCountLabel(tally.count)} · here only`;
+  const chats = Boolean(tally.chats);
+  if (tally.key === "trashed") return `Deleted ${threadCountLabel(tally.count, chats)} · in Trash for 30 days`;
+  // "Archived", the word on the button and in the sidebar: the running count
+  // said "Hid … · here only" while the single toast beside it said "Archived"
+  // (stress loop, 2026-12-08), which read as two different acts.
+  if (tally.key === "hidden") return `Archived ${threadCountLabel(tally.count, chats)} · still in ${chats ? "Messages" : "your mailbox"}`;
   // A chat comes back to Messages, mail to its inbox: "where it was" covers both.
-  return `Restored ${threadCountLabel(tally.count)} · back where it was`;
+  return `Restored ${threadCountLabel(tally.count, chats)} · back where it was`;
 }
 
 /** The delete Cmd-Z takes back: the last one done, or the one named. */

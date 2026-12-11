@@ -19,7 +19,7 @@ import {
   trashOnLeaving,
   type PendingSend,
   type PendingTrash,
-  type SendState, keptToastLabel, hiddenToastLabel, blockedToastLabel, trashChunkSize } from "@/lib/queue";
+  type SendState, allChats, keptToastLabel, hiddenToastLabel, blockedToastLabel, trashChunkSize } from "@/lib/queue";
 import { sendAction } from "../actions";
 import { hideThreadsAction, restoreThreadsAction, trashThreadsAction } from "../inbox/actions";
 import { isUndoKey } from "@/lib/keys";
@@ -244,7 +244,7 @@ export function SendProvider({ children }: { children: ReactNode }) {
               label: job.hide ? hiddenToastLabel(job.threadIds) : trashedToastLabel(job.threadIds),
               now: Date.now(),
               undoJobId: job.id,
-              tally: { key: job.hide ? "hidden" : "trashed", count: job.threadIds.length },
+              tally: { key: job.hide ? "hidden" : "trashed", count: job.threadIds.length, chats: allChats(job.threadIds) },
             });
         }
         router.refresh();
@@ -339,7 +339,7 @@ export function SendProvider({ children }: { children: ReactNode }) {
           return;
         }
         dispatch({ type: "undo_done", id: job.id, threadIds: job.threadIds });
-        dispatch({ type: "notice", id: `undo-${job.id}`, label: restoredToastLabel(job.threadIds), now: Date.now(), tally: { key: "restored", count: job.threadIds.length } });
+        dispatch({ type: "notice", id: `undo-${job.id}`, label: restoredToastLabel(job.threadIds), now: Date.now(), tally: { key: "restored", count: job.threadIds.length, chats: allChats(job.threadIds) } });
         router.refresh();
         window.setTimeout(() => dispatch({ type: "returned", threadIds: job.threadIds }), 1500);
       });

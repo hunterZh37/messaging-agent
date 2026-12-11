@@ -13,6 +13,7 @@ import {
   sendDelayFor,
   keptToastLabel,
   hiddenToastLabel,
+  tallyLabel,
   blockedToastLabel,
   progressFraction,
   progressLabel,
@@ -654,6 +655,18 @@ describe("hide", () => {
     expect(hiddenToastLabel(["a1:t1"])).toBe("Archived 1 thread · still in your mailbox");
     expect(hiddenToastLabel(["a", "b"])).toBe("Archived 2 threads · still in your mailbox");
     expect(hiddenToastLabel(["acc:any;-;+1", "acc:1@s.whatsapp.net"])).toBe("Archived 2 chats · still in Messages");
+
+    // The running count says the same thing the single toast does (stress
+    // loop, 2026-12-08): "Hid 3 threads · here only" beside "Archived 1
+    // thread" read as two different acts.
+    expect(tallyLabel({ key: "hidden", count: 3 })).toBe("Archived 3 threads · still in your mailbox");
+    expect(tallyLabel({ key: "trashed", count: 1 })).toBe("Deleted 1 thread · in Trash for 30 days");
+
+    // Chats are not threads and are not in a mailbox (review, 2026-12-08):
+    // the running count says what the single toast beside it says.
+    expect(tallyLabel({ key: "hidden", count: 2, chats: true })).toBe("Archived 2 chats · still in Messages");
+    expect(tallyLabel({ key: "trashed", count: 2, chats: true })).toBe("Deleted 2 chats · in Trash for 30 days");
+    expect(tallyLabel({ key: "restored", count: 1, chats: true })).toBe("Restored 1 chat · back where it was");
   });
 });
 

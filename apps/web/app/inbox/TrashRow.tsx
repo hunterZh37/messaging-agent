@@ -32,6 +32,7 @@ export function TrashRow({
   children,
   hideable = false,
   statusList = false,
+  arrivals = false,
   keepable = false,
   wants,
   senders,
@@ -50,6 +51,14 @@ export function TrashRow({
   hideable?: boolean;
   /** One of the four sorting lists, which a hidden thread leaves; Inbox and Messages themselves keep it (2026-09-15). */
   statusList?: boolean;
+  /**
+   * The Archive list itself, which a thread archived a moment ago **joins**
+   * rather than leaves (stress loop, 2026-12-08). Archive is a status list,
+   * so it used to read the same rule as the four sorting lists and hid every
+   * thread archived on this page: archive five, open Archive, and it showed
+   * the older ones under a button that counted all five, until a full reload.
+   */
+  arrivals?: boolean;
   /** Every row can be put where it belongs (operator, 2026-09-20). */
   keepable?: boolean;
   /** The rung it is on now, so the menu can mark it. */
@@ -78,7 +87,7 @@ export function TrashRow({
   const [keepError, setKeepError] = useState<string | null>(null);
   const [drag, setDrag] = useState(0);
   const touch = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
-  if ((statusList ? leavingThreads : deletingThreads).includes(threadId)) return null;
+  if ((statusList && !arrivals ? leavingThreads : deletingThreads).includes(threadId)) return null;
   // Back from Cmd-Z: the slide-out runs in reverse (operator, 2026-09-11).
   const back = returningThreads.includes(threadId);
 
@@ -178,7 +187,7 @@ export function TrashRow({
           className="applied-clear inbox-row-del inbox-row-hide"
           onClick={() => remove(true)}
           aria-label={`Archive ${subject || "(no subject)"}`}
-          title="Archive here only (it stays in the mailbox or app)"
+          title="Archive: out of the sorting lists, still in your mailbox or app"
         >
           <EyeOffIcon />
         </button>

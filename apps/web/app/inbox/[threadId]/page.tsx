@@ -1,3 +1,4 @@
+import { desc } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { wholeInbox } from "@/lib/opened";
@@ -167,6 +168,12 @@ export default async function ThreadPage({
   // mail is the same card the Drafts folder shows (spec 10a, 2026-09-10).
   const draftView = view.draft ? getDraftView(db, view.draft.id) : null;
 
+  // The same answer the folder page gives its list (stress loop, 2026-12-08).
+  // It was null here, so clearing a folder from a thread page left the list
+  // saying "No mail synced yet." over a mailbox that had synced everything:
+  // the one empty state that reads as a fault rather than an empty folder.
+  const lastSyncAt = db.select({ at: schema.watermarks.lastSyncAt }).from(schema.watermarks).orderBy(desc(schema.watermarks.lastSyncAt)).get()?.at ?? null;
+
   const latest = view.messages[view.messages.length - 1]!;
   // When this thread leaves the list (No reply needed), the focus moves to
   // its neighbour rather than staying on mail that is no longer there.
@@ -225,7 +232,7 @@ export default async function ThreadPage({
             params={headerParams}
             window={window}
             selectedThreadId={threadId}
-            lastSyncAt={null}
+            lastSyncAt={lastSyncAt}
             countScope={treeScope(effective)}
             deletable={isInbox || isTexts || folder === "junk"}
             restorable={folder === "trash"}
