@@ -3,7 +3,7 @@
 - An all-in-one mail and messages system, governed by an agent, that runs locally on your own Mac and drafts messages on your behalf
 - For actionable emails, it creates an actionable in my schedule through my [Scheduling Agent](https://github.com/hunterZh37/agentic-scheduling)
 
-![An inbox where every message already carries a verdict and a project: needs a reply, worth knowing, safe to delete. A conversation opens, and under the last message sits the reply Celeste wrote, with its recipients, an Attach button and a Send. Then the queue, two drafts waiting, and nothing leaves until you press Send.](website/assets/demo.gif)
+![An inbox where every message already carries a verdict and a project: needs a reply, worth knowing, safe to delete. Each verdict opens on its own. A conversation opens, and under the last message sits the reply Celeste wrote, with its recipients, an Attach button and a Send. Then Ask Celeste answers “which mail wants money from me, how much, and by when?” from the mailbox, citing the two mails it read. Last, the architecture: Celeste is an MCP server too, eight tools over stdio.](website/assets/demo.gif)
 
 > Recorded against a seeded demo mailbox, not a real one. Nobody in it exists:
 > [`scripts/demo-seed.ts`](scripts/demo-seed.ts) builds it from nothing.

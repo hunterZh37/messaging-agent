@@ -70,7 +70,23 @@ if (foreign.length > 0) {
   process.exit(1);
 }
 const now = Date.now();
-const H = 3_600_000;
+/**
+ * One "hour" of the demo mailbox, shrunk so the whole of it lands inside
+ * today (2026-12-11). The oldest mail sits 13 of these back, and the app's
+ * default period is Today: recorded in the evening a real hour works, but
+ * recorded at breakfast it put the two oldest mails in yesterday, so
+ * "Safe to Delete" opened on an empty pane in the middle of a demo. The
+ * clock reads a little compressed before noon, and at midnight itself every
+ * mail shares one minute, because there is no day yet to spread it over.
+ *
+ * Rounded, so every timestamp stays a whole millisecond (review,
+ * 2026-12-11): the division made them fractional, and SQLite stored seven
+ * `real` values in columns every other row of a real mailbox holds as
+ * `integer`.
+ */
+const dayStart = new Date();
+dayStart.setHours(0, 0, 0, 0);
+const H = Math.round(Math.min(3_600_000, (now - dayStart.getTime()) / 13.5));
 
 const acct = {
   id: "demo",
